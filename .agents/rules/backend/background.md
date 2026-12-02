@@ -18,6 +18,8 @@ Import service classes inside task bodies to avoid import cycles and parent-proc
 initialization.
 
 Feature code awaits the async `enqueue_*` helpers of `workers/enqueue.py` after the commit.
+A worker service does not commit, so it registers a follow-up task with `on_commit()`. The
+commit of `session_scope()` runs it.
 A Celery publish blocks, so the helpers publish in their own thread pool. Tests reject
 `.delay()` and `.apply_async()` outside `app/workers/`.
 Task arguments are JSON values. The enqueue helper sends `str(item_id)`, and the task parses it

@@ -1,9 +1,14 @@
+from contextlib import nullcontext
+
 import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core import db
-from app.core.db import connect_args, engine, session_scope, to_psycopg_url
+from app.core.db import AppSession, connect_args, engine, on_commit, session_scope, to_psycopg_url
+from app.features.items.models import Item
+from tests.factories.item import ItemFactory
 
 
 @pytest.mark.parametrize(
@@ -38,7 +43,9 @@ async def scoped_sessions(db_session: AsyncSession, monkeypatch: pytest.MonkeyPa
     # session_scope() opens its sessions on the test connection. Its commit releases a savepoint,
     # and the test teardown rolls back the outer transaction and the temporary table.
     await db_session.execute(text("CREATE TEMPORARY TABLE scope_probe (name text NOT NULL)"))
-    sessions = async_sessionmaker(db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False)
+    sessions = async_sessionmaker(
+        db_session.bind, class_=AppSession, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
     monkeypatch.setattr(db, "SessionLocal", sessions)
 
 
@@ -67,3 +74,157 @@ async def test_session_scope_rolls_back_on_error(db_session: AsyncSession):
         await fail_after_insert()
 
     assert await _probe_names(db_session) == ["kept"]
+
+
+@pytest.mark.usefixtures("scoped_sessions")
+@pytest.mark.parametrize("fail", [False, True], ids=["task_succeeds", "task_fails"])
+async def test_session_scope_runs_the_callbacks_of_a_worker_service_after_its_commit(
+    db_session: AsyncSession, fail: bool
+):
+    # A worker service does not commit. The commit of session_scope() runs its callbacks.
+    seen: list[list[str]] = []
+
+    async def read_committed() -> None:
+        seen.append(await _probe_names(db_session))
+
+    with pytest.raises(RuntimeError) if fail else nullcontext():
+        async with session_scope() as session:
+            await session.execute(text("INSERT INTO scope_probe (name) VALUES ('kept')"))
+            on_commit(session, read_committed)
+            assert seen == []
+            if fail:
+                raise RuntimeError("task failed")
+
+    assert seen == ([] if fail else [["kept"]])
+
+
+async def test_app_sessions_run_on_commit_callbacks():
+    # Routes and workers get their sessions from SessionLocal. A plain AsyncSession refuses on_commit().
+    seen: list[str] = []
+
+    async def record() -> None:
+        seen.append("committed")
+
+    try:
+        async with db.SessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+            on_commit(session, record)
+            await session.commit()
+    finally:
+        # No pooled connection may outlive the test event loop.
+        await engine.dispose()
+
+    assert seen == ["committed"]
+
+
+class _Recorder:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+        self.calls: list[tuple[str, bool]] = []
+
+    async def __call__(self, name: str) -> None:
+        self.calls.append((name, self.db.in_transaction()))
+
+
+async def test_on_commit_runs_callbacks_once_in_order_after_the_commit(db_session: AsyncSession):
+    record = _Recorder(db_session)
+    await ItemFactory.create()
+
+    on_commit(db_session, record, "first")
+    on_commit(db_session, record, name="second")
+    assert record.calls == []
+    await db_session.commit()
+    await db_session.commit()
+
+    assert record.calls == [("first", False), ("second", False)]
+
+
+@pytest.mark.parametrize("end", ["rollback", "close", "reset"])
+async def test_on_commit_callback_of_an_ended_transaction_never_runs(db_session: AsyncSession, end: str):
+    record = _Recorder(db_session)
+    await ItemFactory.create()
+    on_commit(db_session, record, "dropped")
+
+    await getattr(db_session, end)()
+    await ItemFactory.create()
+    on_commit(db_session, record, "next")
+    await db_session.commit()
+
+    assert record.calls == [("next", False)]
+
+
+async def test_on_commit_callback_of_a_failed_commit_never_runs(db_session: AsyncSession):
+    record = _Recorder(db_session)
+    db_session.add(Item(name="Invalid", status="unknown"))
+    on_commit(db_session, record, "lost")
+
+    with pytest.raises(IntegrityError, match="items_status_check"):
+        await db_session.commit()
+    await db_session.rollback()
+    await ItemFactory.create()
+    on_commit(db_session, record, "next")
+    await db_session.commit()
+
+    assert record.calls == [("next", False)]
+
+
+async def test_on_commit_failed_callback_keeps_the_commit_and_skips_the_rest(db_session: AsyncSession):
+    record = _Recorder(db_session)
+    item = await ItemFactory.create()
+
+    async def fail() -> None:
+        raise RuntimeError("broker unavailable")
+
+    on_commit(db_session, fail)
+    on_commit(db_session, record, "skipped")
+    with pytest.raises(RuntimeError, match="broker unavailable"):
+        await db_session.commit()
+    await db_session.rollback()
+
+    assert record.calls == []
+    assert await db_session.scalar(select(Item.id).where(Item.id == item.id)) == item.id
+
+
+async def test_on_commit_in_a_savepoint_is_refused(db_session: AsyncSession):
+    record = _Recorder(db_session)
+    await ItemFactory.create()
+    async with db_session.begin_nested():
+        with pytest.raises(RuntimeError, match="outside begin"):
+            on_commit(db_session, record, "refused")
+    await db_session.commit()
+
+    assert record.calls == []
+
+
+async def test_on_commit_in_a_begin_block_is_refused(db_session: AsyncSession):
+    # The end of the block commits without AppSession.commit(), so the callback would never run.
+    record = _Recorder(db_session)
+    async with db_session.begin():
+        with pytest.raises(RuntimeError, match="outside begin"):
+            on_commit(db_session, record, "refused")
+    await db_session.commit()
+
+    assert record.calls == []
+
+
+async def test_on_commit_without_an_open_transaction_is_refused(db_session: AsyncSession):
+    # No commit follows, for example after the commit of the use case. The callback would be lost.
+    record = _Recorder(db_session)
+    await ItemFactory.create()
+    await db_session.commit()
+
+    with pytest.raises(RuntimeError, match="needs an open transaction"):
+        on_commit(db_session, record, "refused")
+    await db_session.commit()
+
+    assert record.calls == []
+
+
+async def test_on_commit_without_the_app_session_is_refused(engine: AsyncEngine):
+    async with AsyncSession(engine) as plain:
+        record = _Recorder(plain)
+        with pytest.raises(TypeError, match="needs an AppSession"):
+            on_commit(plain, record, "refused")
+        await plain.commit()
+
+    assert record.calls == []

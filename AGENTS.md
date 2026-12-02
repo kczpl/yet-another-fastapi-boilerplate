@@ -36,7 +36,8 @@ for Alembic. Do not create a second central tree of repositories or services.
 Routes own HTTP and the response envelope. Services take an `AsyncSession`, call repository
 functions and return entities or typed data. Repositories flush but never commit. A route-facing
 service commits once per use case. A worker service relies on `session_scope()` in the runner.
-Do not nest transaction owners. Commit before a slow call (LLM, HTTP, S3).
+Do not nest transaction owners. Commit before a slow call (LLM, HTTP, S3). Send a task, an
+email or an event after the commit, or register it with `on_commit()` in `app/core/db.py`.
 
 `app.main.api` is the FastAPI object for dependency overrides and OpenAPI. `app.main.app` is the
 ASGI entry point. It wraps `api` with CORS, request logging and `SecurityMiddleware`.

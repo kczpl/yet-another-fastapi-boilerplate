@@ -32,6 +32,16 @@ choice.
 | `tests/migrations/test_heads.py` | The migration history has one head. | none |
 | complexipy (`just complexity`) | Cognitive complexity 10 per function. | none |
 
+## Guards in the test suite
+
+A guard checks a convention while the tests run, so it needs the database and runs only in
+`just test`. Use a guard when only the run shows the mistake, for example the order of a write,
+a commit and a publish.
+
+| Guard | Checks | Exceptions |
+|---|---|---|
+| `tests/transaction_guard.py` | Application code queues no task while an `AppSession` holds uncommitted writes of application code. | `ENQUEUE_BEFORE_COMMIT_ALLOWED`, each with its reason |
+
 ## Where the gates run
 
 - `just gates` runs the strict ruff pass and the gate tests in about 1 s, without a database.

@@ -40,6 +40,8 @@ API envelope, and Pydantic validates/serializes at the HTTP boundary.
 Repositories only flush. A route-facing use case commits explicitly; worker use
 cases commit through `session_scope()`. Compose several writes inside one service
 before committing. Don't call a committing service from another transaction owner.
+Send a task, an email or an event after the commit. A step before the commit registers it
+with `on_commit()`.
 No generic repository, abstract service hierarchy, or mandatory helper per step.
 
 To add a feature, follow [Add a feature](AGENTS.md#add-a-feature). Shared infrastructure
@@ -136,7 +138,8 @@ correction. Ruff bans keep `SessionLocal`, the loggers, the Bedrock model and th
 decorator behind their wrappers; no `# noqa` switches them off. `tests/architecture/` reads the
 source: imports go down the layers, repositories never commit, only the `enqueue_*` helpers
 publish tasks, models follow the database conventions, each route authenticates or is listed
-as public, and logs carry no personal data. See [gates](.agents/references/gates.md).
+as public, and logs carry no personal data. In each test, `tests/transaction_guard.py` fails a
+task that is queued over uncommitted writes. See [gates](.agents/references/gates.md).
 
 ## Deployment
 

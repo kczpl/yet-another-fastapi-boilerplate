@@ -1,11 +1,12 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session, SessionTransaction, SessionTransactionOrigin
 
 from app.core.config import database_config
 
@@ -50,7 +51,50 @@ engine = create_async_engine(
     connect_args=connect_args(database_config.IDLE_IN_TRANSACTION_TIMEOUT),
 )
 
-SessionLocal = async_sessionmaker(engine, autoflush=False, expire_on_commit=False)
+_ON_COMMIT = "on_commit"
+
+
+class _AppSyncSession(Session):
+    pass
+
+
+# Each other end of the transaction drops the callbacks: rollback, close, reset or a begin() block.
+@event.listens_for(_AppSyncSession, "after_transaction_end")
+def _drop_callbacks(session: Session, transaction: SessionTransaction) -> None:
+    if transaction.parent is None:
+        session.info.pop(_ON_COMMIT, None)
+
+
+# The callbacks of on_commit() run in order after a successful commit. A failed callback raises
+# and skips the callbacks after it. The commit stays.
+class AppSession(AsyncSession):
+    sync_session_class = _AppSyncSession
+
+    async def commit(self) -> None:
+        # Take the callbacks first: the end of the transaction drops them, also a failed commit.
+        callbacks = self.info.pop(_ON_COMMIT, [])
+        await super().commit()
+        for callback in callbacks:
+            await callback()
+
+
+# Send a task, an email or an event only for data that the commit stored. The arguments bind now.
+def on_commit[**P](
+    db: AsyncSession, callback: Callable[P, Awaitable[object]], /, *args: P.args, **kwargs: P.kwargs
+) -> None:
+    if not isinstance(db, AppSession):
+        raise TypeError("on_commit() needs an AppSession")
+    # Without a transaction no commit follows: send it now. A write opens the transaction.
+    transaction = db.sync_session.get_transaction()
+    if transaction is None:
+        raise RuntimeError("on_commit() needs an open transaction")
+    # A savepoint rollback does not drop the callback, and the end of a begin() block does not run it.
+    if db.in_nested_transaction() or transaction.origin is not SessionTransactionOrigin.AUTOBEGIN:
+        raise RuntimeError("Call on_commit() outside begin() and begin_nested(), then await db.commit()")
+    db.info.setdefault(_ON_COMMIT, []).append(partial(callback, *args, **kwargs))
+
+
+SessionLocal = async_sessionmaker(engine, class_=AppSession, autoflush=False, expire_on_commit=False)
 
 
 # FastAPI dependency — the request owns the transaction and commits explicitly

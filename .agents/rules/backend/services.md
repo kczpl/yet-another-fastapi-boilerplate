@@ -21,8 +21,11 @@ related behavior needs grouping. Do not extract every line into its own method.
 - Never hold a transaction open across a slow call (LLM, HTTP, S3, email). Read, commit, make
   the call, then write in a new short transaction. Lock the row and check the state again.
 - Compose related writes under one transaction owner; don't nest committing services.
-- Queue only after the relevant data is committed. If commit and publish must be atomic,
-  introduce an outbox for that workflow; an enqueue helper cannot provide that guarantee.
+  A batch can commit after each item, so a failed item keeps the items before it. Say so.
+- Send a task, an email or an event only after the commit. A step before the commit, and a
+  worker service, register it with `on_commit(self.db, func, *args)`. The test guard
+  (`testing.md`) rejects a task queued over uncommitted writes. If commit and publish must be
+  atomic, introduce an outbox; `on_commit()` cannot give that guarantee.
 
 `CreateItemService`, `ListItemsService` and `SummarizeItemService` demonstrate these boundaries.
 `UpdateItemService` shows an invariant: a new description clears the stale summary.
