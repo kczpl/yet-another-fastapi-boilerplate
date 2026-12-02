@@ -20,9 +20,10 @@ from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.db import get_db
+from app.core.db import AppSession, get_db
 from app.main import api, app
 from tests.factories.base import BaseFactory
+from tests.transaction_guard import TransactionGuard
 
 if find_spec("pydantic_ai") is not None:
     from pydantic_ai import models
@@ -56,6 +57,16 @@ async def engine(migrated_db) -> AsyncGenerator[AsyncEngine]:
         await engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def transaction_guard() -> Iterator[TransactionGuard]:
+    # A test that expects a finding clears transaction_guard.findings.
+    guard = TransactionGuard()
+    with guard.watching():
+        yield guard
+    if guard.findings:
+        pytest.fail(guard.report(), pytrace=False)
+
+
 @pytest_asyncio.fixture
 async def db_session(engine: AsyncEngine) -> AsyncGenerator[AsyncSession]:
     # Each test runs inside a transaction that is rolled back afterwards, so tests
@@ -64,6 +75,7 @@ async def db_session(engine: AsyncEngine) -> AsyncGenerator[AsyncSession]:
     transaction = await connection.begin()
     session = async_sessionmaker(
         connection,
+        class_=AppSession,
         expire_on_commit=False,
         autoflush=False,
         # The session works on its own SAVEPOINT instead of the fixture's transaction:
@@ -97,6 +109,26 @@ def mock_celery():
 
     with patch.object(Task, "apply_async") as mock_apply_async:
         yield mock_apply_async
+
+
+@pytest.fixture(autouse=True)
+def guard_enqueue(transaction_guard: TransactionGuard):
+    # Each enqueue helper calls _delay on the event loop. apply_async runs in a publisher thread,
+    # where the stack of the caller is gone.
+    if find_spec("celery") is None:
+        yield
+        return
+
+    from app.workers import enqueue
+
+    delay = enqueue._delay
+
+    async def guarded_delay(*args, **kwargs) -> None:
+        transaction_guard.enqueued()
+        await delay(*args, **kwargs)
+
+    with patch.object(enqueue, "_delay", guarded_delay):
+        yield
 
 
 @pytest_asyncio.fixture

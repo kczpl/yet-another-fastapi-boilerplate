@@ -34,6 +34,11 @@ in `app/models.py` for Alembic; avoid automatic import discovery.
 
 Repositories query/mutate/flush and never commit. Route-facing services commit their use case;
 worker services use the runner's `session_scope()`. Never add a commit flag to repositories.
+`SessionLocal` builds `AppSession`. It runs the `on_commit()` callbacks in order after a
+successful `await db.commit()`. Each other end of the transaction drops them. A failed callback
+raises and skips the rest, but the commit stays. Register a callback after a write, in the open
+transaction. `on_commit()` refuses a session without a transaction, an `async with db.begin()`
+block and a savepoint (`begin_nested()`). A callback that queries opens a new transaction.
 Load relationships explicitly to avoid N+1 and MissingGreenlet errors. Never share AsyncSession
 across concurrent tasks; each concurrent unit of work needs its own session.
 

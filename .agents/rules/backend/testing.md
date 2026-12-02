@@ -15,7 +15,7 @@ its AsyncSession uses `join_transaction_mode="create_savepoint"`. Service commit
 savepoint; teardown rolls back the outer transaction. Never mock the DB or commit method.
 If code under test rolls back, commit factory setup first so its rows survive that savepoint.
 Rollback expires ORM attributes; save ids before the rollback when needed.
-To test `session_scope()`, monkeypatch `app.core.db.SessionLocal` with a savepoint session
+To test `session_scope()`, monkeypatch `app.core.db.SessionLocal` with a savepoint `AppSession`
 factory on `db_session.bind`. The worker runner test calls the real signal handlers and only reads.
 
 ## Test value
@@ -59,6 +59,15 @@ patch the async model wrapper. `tests/conftest.py` sets `ALLOW_MODEL_REQUESTS = 
 real model request fails. Never call live models in CI. Workers and AI must remain
 optional: CI runs core, workers and AI separately, including runtime image imports.
 Routing tests use a real Kombu memory transport and an explicit producer; they require no Redis.
+
+`tests/transaction_guard.py` fails a test when application code queues a task while an
+`AppSession` holds uncommitted writes of application code. Setup writes (factories, test code,
+repository functions that the test calls) and a `FOR UPDATE` lock do not count. A change that is
+not flushed counts, also one of the test: flush the setup. Fix the code:
+queue after the commit or use `on_commit()`. `ENQUEUE_BEFORE_COMMIT_ALLOWED` lists publishers
+that queue first on purpose, each with its reason. The guard sees a publish only when the
+`enqueue_*` helper runs, so assert on `mock_celery` and do not patch the helper. A test that
+expects a finding clears `transaction_guard.findings`.
 
 Test observable behavior and important boundaries: transaction ownership, constraints,
 serialization, out-of-range pagination, middleware 500 responses, request limits and migrations.
