@@ -55,8 +55,8 @@ git rm -q app/core/agents.py .agents/rules/backend/ai-agents.md
 - `pyproject.toml`: remove the `ai` extra, the two Bedrock entries of `banned-api` and the
   `app/core/agents.py` line of `per-file-ignores`. Then run `uv lock` and `just setup`.
 - `.github/workflows/ci.yml`: remove `ai` from the matrix. Run the type check in the `workers`
-  variant, because pyright needs all modules installed.
-- `tests/conftest.py`: remove the `pydantic_ai` block. Pyright cannot resolve its import
+  variant, because ty needs all modules installed.
+- `tests/conftest.py`: remove the `pydantic_ai` block. ty cannot resolve its import
   without the package.
 - `AGENTS.md` and `README.md`: remove Pydantic AI and the `ai` extra.
 

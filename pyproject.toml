@@ -32,10 +32,10 @@ dev = [
     "complexipy>=8.2.0",
     "factory-boy>=3.3.3",
     "httpx>=0.28.1",
-    "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.1",
     "ruff>=0.17.2",
+    "ty>=1.0.0",
 ]
 
 [tool.ruff]
@@ -85,16 +85,27 @@ known-third-party = ["alembic"]
 paths = ["app", "tests", "alembic", "scripts", ".agents"]
 max-complexity-allowed = 10
 
-[tool.pyright]
-pythonVersion = "3.14"
-typeCheckingMode = "standard"
-# A stale ignore hides a place where the check no longer guards anything.
-reportUnnecessaryTypeIgnoreComment = "error"
-venvPath = "."
-venv = ".venv"
-# An explicit include also checks .agents/; the old "**/.*" exclude skipped it.
+[tool.ty.environment]
+python-version = "3.14"
+python = ".venv"
+
+[tool.ty.src]
 include = ["app", "tests", "alembic", "scripts", ".agents"]
-exclude = ["**/__pycache__", "alembic/versions"]
+exclude = ["alembic/versions"]
+
+[tool.ty.analysis]
+# Only `# ty: ignore[rule]` suppresses. A `# type: ignore` would silence each rule on its line.
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+# A warning also fails, for example a stale `# ty: ignore` (unused-ignore-comment).
+error-on-warning = true
+
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
 
 [tool.pytest]
 strict = true

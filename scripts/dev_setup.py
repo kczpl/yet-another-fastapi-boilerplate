@@ -4,7 +4,7 @@ import re
 import socket
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -43,7 +43,7 @@ def checkouts(root: Path) -> list[Path]:
 
 
 @contextmanager
-def setup_lock(root: Path) -> Iterator[None]:
+def setup_lock(root: Path) -> Generator[None]:
     # Two parallel setups must not choose the same free slot.
     common_dir = root / _git(root, "rev-parse", "--git-common-dir").strip()
     with (common_dir / "dev-setup.lock").open("w") as lock:

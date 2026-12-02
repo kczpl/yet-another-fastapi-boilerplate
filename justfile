@@ -64,7 +64,7 @@ lint:
 
 # Type-check
 types:
-  uv run --no-sync pyright
+  uv run --no-sync ty check
 
 # Cognitive complexity gate — limit and paths in pyproject.toml ([tool.complexipy])
 complexity:

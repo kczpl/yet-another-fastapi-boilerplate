@@ -60,7 +60,7 @@ jobs:
         run: uv run --no-sync ruff check --config pyproject.toml --select TID251,TID252 --ignore-noqa --no-cache
       - name: Type-check all optional modules
         if: matrix.variant == 'ai'
-        run: uv run --no-sync pyright
+        run: uv run --no-sync ty check --output-format github
       - name: Cognitive complexity
         run: uv run --no-sync complexipy
       - name: Migration round trip and model drift

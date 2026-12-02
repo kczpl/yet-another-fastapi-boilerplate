@@ -104,5 +104,5 @@ class CeleryConfig(Config):
 
 api_config = ApiConfig()
 celery_config = CeleryConfig()
-database_config = DatabaseConfig()  # type: ignore[call-arg]
+database_config = DatabaseConfig()
 ai_config = AIConfig()

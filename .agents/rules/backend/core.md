@@ -21,7 +21,7 @@ paths:
 
 ## Complexity and types
 
-Ruff checks the style and common mistakes. Pyright checks all modules with all extras installed.
+Ruff checks the style and common mistakes. ty checks all modules with all extras installed.
 Complexipy keeps the cognitive complexity at 10 or less per function in `app/`, `tests/` and
 `alembic/`. Use early returns and direct logic. Do not hide complexity with suppressions or tiny
 helpers. A low score alone does not make the code readable.
