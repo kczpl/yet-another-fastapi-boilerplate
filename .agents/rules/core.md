@@ -28,13 +28,15 @@ the check for each step before you start.
 
 ## 5. Run the checks before you call it done
 
-`just ci` runs `ruff format --check`, `ruff check`, `just gates`, `pyright`, `complexipy` and
+`just ci` runs `ruff format --check`, `ruff check`, `just gates`, `ty check`, `complexipy` and
 `pytest`. Run it after each finished unit of work: a feature slice, before a commit and before a
 PR. Run `just gates` after each edit.
 
-- Pyright covers `tests/` too. The complexity check covers `tests/` and `alembic/`.
-- Never make a check pass by silencing it. A `# type: ignore`, a deleted assertion or a narrowed
+- ty covers `tests/` too. The complexity check covers `tests/` and `alembic/`.
+- Never make a check pass by silencing it. A `# ty: ignore`, a deleted assertion or a narrowed
   test hides the defect. When a suppression is the correct fix, give the reason on the same line.
+- ty reads only `# ty: ignore[<rule>]` with a rule name. It ignores `# type: ignore`. A stale
+  suppression fails the check.
 - Report what actually ran. If you skipped a check or a check failed, say so with the output.
 
 ## 6. Code comments in ASD-STE100

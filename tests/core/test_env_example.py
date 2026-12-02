@@ -21,6 +21,6 @@ def test_json_values_are_single_quoted():
 def test_settings_parse_the_example(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("CORS_ORIGINS")  # tests/conftest.py sets it; the file must win here
 
-    config = ApiConfig(_env_file=ENV_EXAMPLE)  # type: ignore[call-arg]  # pydantic-settings init option
+    config = ApiConfig(_env_file=ENV_EXAMPLE)
 
     assert config.CORS_ORIGINS == ["http://localhost:3000", "http://localhost:5173"]

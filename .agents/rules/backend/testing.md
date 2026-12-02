@@ -71,7 +71,7 @@ expects a finding clears `transaction_guard.findings`.
 
 Test observable behavior and important boundaries: transaction ownership, constraints,
 serialization, out-of-range pagination, middleware 500 responses, request limits and migrations.
-Avoid tests that just repeat implementation details. Pyright checks all modules with all extras.
+Avoid tests that just repeat implementation details. ty checks all modules with all extras.
 
 `tests/conftest.py` sets `RATE_LIMIT_PER_MINUTE=0`, so a long suite never reaches the limit.
 Test the limit on a `SecurityMiddleware` with a fake clock, or on a throwaway app after a

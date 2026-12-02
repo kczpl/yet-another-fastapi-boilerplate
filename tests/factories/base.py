@@ -12,7 +12,7 @@ class SQLAlchemyFactoryOptions(factory.base.FactoryOptions):
 
 
 class BaseFactory[T](SQLAlchemyModelFactory):
-    class Meta:  # type: ignore[reportIncompatibleVariableOverride]
+    class Meta:
         abstract = True
         sqlalchemy_session_persistence = None  # persistence handled manually below
 

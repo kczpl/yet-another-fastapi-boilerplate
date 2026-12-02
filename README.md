@@ -116,7 +116,7 @@ only registered model tables, so **removing a model requires an explicit, review
 ```bash
 just lint                           # non-mutating Ruff format/lint checks
 just ruff                           # format and autofix
-just types                          # Pyright
+just types                          # ty type check
 just complexity                     # complexipy: cognitive complexity <= 10/function
 just gates                          # wrapper bans and guard tests, about 1 s, no database
 just test                           # waits for PostgreSQL 18, applies migrations, tests
@@ -127,7 +127,7 @@ just audit                          # known vulnerabilities in uv.lock (network;
 
 CI checks the **core, workers and AI installations** on Python 3.14. It runs lint,
 complexity, tests, a migration upgrade/check/downgrade/upgrade cycle, and builds
-and imports runtime images without development dependencies. Pyright checks all
+and imports runtime images without development dependencies. ty checks all
 modules in the AI variant. Dependabot updates the actions and `uv.lock` each week.
 
 Tests use migrated PostgreSQL schemas and rolled-back outer transactions with session
