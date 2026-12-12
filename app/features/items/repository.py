@@ -43,6 +43,8 @@ async def list_items_with_count(
 ) -> tuple[list[Item], int]:
     # A separate count also works when the requested page is past the last row.
     total = await count_items(db)
+    if offset >= total:
+        return [], total
     stmt = select(Item).order_by(Item.created_at.desc(), Item.id.desc()).limit(limit).offset(offset)
     items = await db.scalars(stmt)
     return list(items), total

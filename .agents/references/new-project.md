@@ -15,11 +15,16 @@ checkout directory. The local database keeps the name `app`: only your machine u
 
 ## 2. Remove the example feature
 
+Use fresh local development and test databases. If you already migrated the example,
+downgrade each disposable local database to `base` before you remove the revisions.
+This deletes the example table and its data. Keep the migration history for a deployed project.
+
 Delete the files of the example:
 
 ```bash
 git rm -r -q app/features/items tests/features/items tests/factories/item.py \
-  tests/scripts/test_seed.py alembic/versions/2026_06_13_0900-0001_initial_create_items_table.py
+  tests/scripts/test_seed.py alembic/versions/2026_06_13_0900-0001_initial_create_items_table.py \
+  alembic/versions/2026_12_12_1411-c9af666f2e26_enforce_item_checks_and_index.py
 ```
 
 Remove the example from the shared files:
@@ -27,19 +32,19 @@ Remove the example from the shared files:
 | File | Remove |
 |---|---|
 | `app/api/__init__.py` | The items router and the `ai_routes` block. |
-| `app/models.py` | `Item`. `__all__` stays, also when it is empty. |
+| `app/models.py` | `Item`. Keep `__all__: list[str] = []` until the first model. |
 | `app/core/errors.py` | The items section of `ERRORS`. |
 | `app/workers/registry.py` | `summarize_item_task` and `example_cleanup_task`. |
 | `app/workers/enqueue.py` | `enqueue_summarize_item` and its import. |
 | `app/workers/celery.py` | The `example-cleanup` beat entry. |
 | `scripts/seed.py` | The items code. `seed()` returns 0 until a feature has demo data. |
-| `tests/architecture/test_route_inventory.py` | The items routes in `PUBLIC_ROUTES` and `AI_ROUTES`. |
+| `tests/architecture/test_route_inventory.py` | The items routes in `PUBLIC_ROUTES`. Set `AI_ROUTES: set[tuple[str, str]] = set()`. |
 
 The rules use the example as an illustration. Find these places with
 `grep -rn -i item AGENTS.md .agents/rules` and replace them with your own code, or remove them.
 
-The infrastructure tests use their own throwaway routes and tables. The guard tests also pass
-without a feature, a repository or a migration.
+Run `just ruff` to remove unused imports. The infrastructure tests use temporary tables.
+The guards also run without a feature, a repository or a migration.
 
 ## 3. Remove the AI extra (optional)
 
@@ -60,8 +65,8 @@ git rm -q app/core/agents.py .agents/rules/backend/ai-agents.md
   without the package.
 - `AGENTS.md` and `README.md`: remove Pydantic AI and the `ai` extra.
 
-`app/integrations/sentry/client.py` and the route inventory test check
-`find_spec("pydantic_ai")`. Without the package, these checks do nothing.
+The route inventory test and the commented client in `app/integrations/sentry/client.py`
+use `find_spec("pydantic_ai")` to skip AI support when the package is absent.
 
 Keep the `workers` extra also when the project has no task yet. The core installs and runs
 without it.

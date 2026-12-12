@@ -9,15 +9,18 @@ FORBIDDEN_FIELDS = {
     "api_key",
     "authorization",
     "body",
+    "client_ip",
     "cookie",
     "email",
+    "headers",
     "password",
     "phone",
     "prompt",
     "secret",
     "token",
 }
-LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical"}
+FORBIDDEN_SUFFIXES = tuple(f"_{field}" for field in FORBIDDEN_FIELDS)
+LOG_METHODS = {"bind", "log", "debug", "info", "warning", "error", "exception", "critical"}
 
 
 def _is_log_call(node: ast.Call) -> bool:
@@ -32,13 +35,13 @@ def _is_log_call(node: ast.Call) -> bool:
     )
 
 
-def _forbidden_fields(source: str) -> list[tuple[int, str | None]]:
+def _forbidden_fields(source: str) -> list[tuple[int, str]]:
     return [
         (node.lineno, keyword.arg)
         for node in ast.walk(ast.parse(source))
         if isinstance(node, ast.Call) and _is_log_call(node)
         for keyword in node.keywords
-        if keyword.arg in FORBIDDEN_FIELDS
+        if keyword.arg and f"_{keyword.arg.lower()}".endswith(FORBIDDEN_SUFFIXES)
     ]
 
 
@@ -47,10 +50,13 @@ def _forbidden_fields(source: str) -> list[tuple[int, str | None]]:
     [
         ('log.info("login_failed", email=email)', [(1, "email")]),
         ("bind_context(token=token)", [(1, "token")]),
+        ("log.bind(access_token=value, user_email=value)", [(1, "access_token"), (1, "user_email")]),
+        ('log.error("failed", request_body=data, client_ip=ip)', [(1, "request_body"), (1, "client_ip")]),
+        ('log.info("usage", input_tokens=2, token_count=4)', []),
         ('log.info("login_failed", user_id=user_id)', []),
         ("send_mail(email=email)", []),
     ],
-    ids=["log_call", "bind_context", "ids_only", "not_a_log_call"],
+    ids=["log_call", "bind_context", "bound_fields", "request_fields", "counts", "ids_only", "not_a_log_call"],
 )
 def test_finds_forbidden_fields_only_in_log_calls(source: str, expected: list[tuple[int, str]]):
     assert _forbidden_fields(source) == expected

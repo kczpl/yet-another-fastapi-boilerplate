@@ -12,14 +12,17 @@ paths:
 
 PostgreSQL 18, SQLAlchemy 2 async API, psycopg3. Shared Base/engine/session factories live in
 `app/core/db.py`. Each feature owns `models.py` and `repository.py`. Register models explicitly
-in `app/models.py` for Alembic; avoid automatic import discovery.
+in `app/models.py` and its `__all__` for Alembic. The model gate checks the registry.
 
 ## Models
 
-- UUIDv7 primary keys: `default=uuid.uuid7` from Python 3.14 and `server_default=text("uuidv7()")`.
+- Use native `UUID(as_uuid=True)` with `default=uuid.uuid7` and `server_default=text("uuidv7()")`
+  for generated primary keys. To reject explicit non-v7 ids too, use a named check on
+  `uuid_extract_version(id) IS NOT DISTINCT FROM 7`. Some UUID variants return NULL.
 - Timezone-aware timestamps; Python `utc_now` defaults plus matching `server_default=text("now()")`.
   ORM `onupdate=utc_now` applies to ORM updates; raw SQL callers set updated_at explicitly.
-- String + CheckConstraint for statuses; no PostgreSQL ENUM dependency.
+- Use String and `CheckConstraint(..., name="status")` for a status column. Keep the allowed
+  values in the model. Test invalid writes against the migrated database.
 - Explicit public schema. Naming conventions produce `{table}_pkey`, `{table}_{column}_key`,
   `{table}_{column}_fkey`, `{table}_{constraint}_check`, `{table}_{column}_idx`.
   Composite indexes/constraints include all participating column names, joined with underscores.
@@ -32,8 +35,9 @@ in `app/models.py` for Alembic; avoid automatic import discovery.
 
 ## Transactions and queries
 
-Repositories query/mutate/flush and never commit. Route-facing services commit their use case;
-worker services use the runner's `session_scope()`. Never add a commit flag to repositories.
+Repositories query, write and flush. The gate rejects begin, commit and rollback in them.
+Route-facing services commit their use case. Worker services use the runner's `session_scope()`.
+Never add a commit flag to repositories.
 `SessionLocal` builds `AppSession`. It runs the `on_commit()` callbacks in order after a
 successful `await db.commit()`. Each other end of the transaction drops them. A failed callback
 raises and skips the rest, but the commit stays. Register a callback after a write, in the open
@@ -71,6 +75,8 @@ The Alembic URL comes from the same env/.env settings as the API, with ConfigPar
 The version table is explicitly in public. Autogenerate only inspects registered model tables
 in public and ignores unrelated tables. Removing a model therefore requires an explicit
 drop_table migration; review all generated operations, including destructive column changes.
+Alembic detects added and removed CHECK names. A change to the expression under the same name
+needs a manual migration and a test. Give each check a short name in the model.
 
 Tests create schemas by applying migrations. CI runs upgrade → check → downgrade → upgrade.
 Compose runs one migration service before API/workers; images do not migrate on every startup.

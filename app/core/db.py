@@ -1,6 +1,9 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import partial
+from time import perf_counter
 from typing import Annotated
 
 from fastapi import Depends
@@ -43,6 +46,7 @@ def connect_args(idle_in_transaction_timeout: int) -> dict[str, str]:
 
 engine = create_async_engine(
     to_psycopg_url(database_config.DATABASE_URL),
+    hide_parameters=True,
     pool_pre_ping=True,
     pool_size=database_config.POOL_SIZE,
     max_overflow=database_config.POOL_MAX_OVERFLOW,
@@ -50,6 +54,29 @@ engine = create_async_engine(
     pool_recycle=database_config.POOL_RECYCLE,
     connect_args=connect_args(database_config.IDLE_IN_TRANSACTION_TIMEOUT),
 )
+
+
+@dataclass(slots=True)
+class QueryStats:
+    count: int = 0
+    seconds: float = 0
+
+
+query_stats = ContextVar[QueryStats | None]("query_stats", default=None)
+
+
+@event.listens_for(engine.sync_engine, "before_cursor_execute")
+def _start_query(conn, cursor, statement, parameters, context, executemany) -> None:
+    if stats := query_stats.get():
+        stats.count += 1
+        conn.info["query_start"] = perf_counter()
+
+
+@event.listens_for(engine.sync_engine, "after_cursor_execute")
+def _finish_query(conn, cursor, statement, parameters, context, executemany) -> None:
+    if stats := query_stats.get():
+        stats.seconds += perf_counter() - conn.info.pop("query_start")
+
 
 _ON_COMMIT = "on_commit"
 

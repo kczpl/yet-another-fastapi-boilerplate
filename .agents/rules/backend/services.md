@@ -11,6 +11,7 @@ The shared `Service` stores an `AsyncSession`. A simple function is also fine wh
 related behavior needs grouping. Do not extract every line into its own method.
 
 - Services call their feature's repository and enforce business invariants.
+- The import gate rejects HTTP frameworks, schemas and `AsyncDb` in services. Use `AsyncSession`.
 - HTTP identity/access belongs in route dependencies. Invariants that must also hold in a
   background task or another caller belong in the service, not only in HTTP checks.
 - Accept already-loaded domain objects when available; avoid redundant fetches and async lazy loads.
@@ -28,6 +29,7 @@ related behavior needs grouping. Do not extract every line into its own method.
   atomic, introduce an outbox; `on_commit()` cannot give that guarantee.
 
 `CreateItemService`, `ListItemsService` and `SummarizeItemService` demonstrate these boundaries.
-`UpdateItemService` shows an invariant: a new description clears the stale summary.
+`UpdateItemService` clears the summary when the description changes. Load the item with
+`get_item_for_update` (`LockedItem` in HTTP) so a worker cannot write between the read and update.
 `SummarizeItemService` shows the slow call: it commits before the model call and writes the
 result only when the item did not change.

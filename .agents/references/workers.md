@@ -32,8 +32,8 @@ of the disk or the node. Persistent messages do not give exactly-once execution.
 
 Compose keeps the beat schedule in the `celery_beat_data` volume and syncs it after each
 published task. Beat is not a durable job ledger. It does not catch up missed runs, and the
-schedule state and the publish are not atomic. Sentry monitors the beat tasks only when
-`SENTRY_DSN` is set.
+schedule state and the publish are not atomic. To monitor beat tasks in staging or production,
+[enable Sentry](../../README.md#enable-sentry) and set `SENTRY_DSN`.
 
 ## Lost work
 

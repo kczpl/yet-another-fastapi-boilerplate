@@ -2,6 +2,8 @@ from importlib.util import find_spec
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.factories.item import ItemFactory
 
@@ -29,6 +31,12 @@ class TestItemRoutes:
 
         assert resp.status_code == 422
         assert resp.json()["data"]["details"][0]["field"] == "body.description"
+
+    @pytest.mark.parametrize("field", ["name", "description"])
+    async def test_rejects_null_bytes_before_postgres(self, client: AsyncClient, field: str):
+        response = await client.post("/api/v1/items", json={"name": "Valid"} | {field: "a\0b"})
+        assert response.status_code == 422
+        assert response.json()["data"]["details"][0]["field"] == f"body.{field}"
 
     async def test_list_items_paginates(self, client: AsyncClient):
         for _ in range(3):
@@ -79,6 +87,21 @@ class TestItemRoutes:
         assert resp.status_code == 200
         assert resp.json()["data"]["description"] is None
 
+    async def test_patch_clears_a_summary_written_after_the_first_read(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        item = await ItemFactory.create(description="Old", summary=None)
+        # A worker writes to the row while the session still holds the old attributes.
+        await db_session.execute(
+            text("UPDATE public.items SET summary = 'Old summary' WHERE id = :id"), {"id": item.id}
+        )
+        response = await client.patch(f"/api/v1/items/{item.id}", json={"description": "New"})
+
+        assert response.status_code == 200
+        await db_session.refresh(item)
+        assert item.description == "New"
+        assert item.summary is None
+
     async def test_update_item_rejects_null_name(self, client: AsyncClient):
         item = await ItemFactory.create()
 
@@ -100,10 +123,10 @@ class TestItemRoutes:
     async def test_summarize_enqueues_task(self, client: AsyncClient, mock_celery):
         item = await ItemFactory.create()
 
-        resp = await client.post(f"/api/v1/items/{item.id}/summarize")
+        resp = await client.post(f"/api/v1/items/{item.id}/summarize", headers={"X-Request-ID": "req-ai"})
 
         assert resp.status_code == 202
-        mock_celery.assert_called_once_with((str(item.id),), {})
+        mock_celery.assert_called_once_with(args=(str(item.id),), headers={"request_id": "req-ai"})
 
     @pytest.mark.parametrize("name", [" ", "\t\n"])
     async def test_whitespace_name_is_rejected(self, client: AsyncClient, name: str):
@@ -114,8 +137,15 @@ class TestItemRoutes:
         response = await client.post("/api/v1/items", json={"name": "  Widget  "})
         assert response.json()["data"]["name"] == "Widget"
 
-    async def test_out_of_range_page_preserves_metadata(self, client: AsyncClient):
+    @pytest.mark.parametrize("page", [10, 10**21])
+    async def test_out_of_range_page_preserves_metadata(self, client: AsyncClient, page: int):
         await ItemFactory.create()
-        response = await client.get("/api/v1/items", params={"page": 10})
+        response = await client.get("/api/v1/items", params={"page": page})
         assert response.status_code == 200
-        assert response.json()["data"] == {"items": [], "page": 10, "page_size": 10, "total_count": 1, "total_pages": 1}
+        assert response.json()["data"] == {
+            "items": [],
+            "page": page,
+            "page_size": 10,
+            "total_count": 1,
+            "total_pages": 1,
+        }

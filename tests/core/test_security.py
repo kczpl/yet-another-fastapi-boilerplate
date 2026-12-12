@@ -1,16 +1,21 @@
+import asyncio
 from collections.abc import AsyncIterable, Sequence
 from ipaddress import ip_network
+from uuid import UUID
 
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel
+from sqlalchemy import text
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 
 from app.core import security
 from app.core.config import api_config
+from app.core.db import AsyncDb, engine
 from app.core.exceptions import setup_exception_handlers
 from app.core.security import (
     MAX_REQUEST_SIZE,
@@ -85,6 +90,11 @@ class TestMiddleware:
 
         assert resp.headers["x-request-id"] == "req-123"
 
+    @pytest.mark.parametrize("invalid", ["invalid id", "x" * 65])
+    async def test_invalid_request_id_is_replaced(self, invalid: str):
+        response = await _get(_app(), "/ping", **{"X-Request-ID": invalid})
+        assert UUID(response.headers["x-request-id"]).version == 7
+
     async def test_security_headers_are_set(self):
         resp = await _get(_app(), "/ping")
 
@@ -123,13 +133,57 @@ class TestMiddleware:
 
 class TestLoggingMiddleware:
     async def test_request_is_logged_with_static_event(self):
-        with capture_logs() as logs:
-            await _get(LoggingMiddleware(_ok), "/ping", **{"X-Request-ID": "req-1"})
+        with capture_logs(processors=[merge_contextvars]) as logs:
+            await _get(_app(), "/ping", **{"X-Request-ID": "req-1"})
 
         assert len(logs) == 1
         assert logs[0]["event"] == "http_request"
         assert logs[0]["status_code"] == 200
-        assert logs[0]["client_ip"] == CLIENT_IP
+        assert logs[0]["request_id"] == "req-1"
+        assert logs[0]["route"] == "/ping"
+        assert logs[0]["db_queries"] == 0
+        assert CLIENT_IP not in str(logs)
+
+    async def test_unmatched_and_invalid_paths_do_not_enter_logs(self):
+        app = FastAPI()
+        setup_exception_handlers(app)
+        router = APIRouter()
+
+        @router.get("/objects/{key}")
+        async def lookup(key: int) -> int:
+            return key
+
+        app.include_router(router, prefix="/v1")
+        secured = setup_security_middleware(app)
+        with capture_logs(processors=[merge_contextvars]) as logs:
+            await _get(secured, "/v1/objects/private-value")
+            await _get(secured, "/private-value")
+
+        assert "private-value" not in str(logs)
+        assert [(entry["route"], entry["status_code"], entry["error_key"]) for entry in logs] == [
+            ("/v1/objects/{key}", 422, "validation_error"),
+            ("unmatched", 404, "not_found"),
+        ]
+
+    async def test_concurrent_requests_have_separate_sql_counts(self):
+        app = FastAPI()
+
+        @app.get("/queries/{count}")
+        async def queries(count: int, db: AsyncDb) -> None:
+            for _ in range(count):
+                await db.execute(text("SELECT 1"))
+
+        secured = setup_security_middleware(app)
+        try:
+            with capture_logs(processors=[merge_contextvars]) as logs:
+                await asyncio.gather(
+                    _get(secured, "/queries/1", **{"X-Request-ID": "first"}),
+                    _get(secured, "/queries/3", **{"X-Request-ID": "second"}),
+                )
+        finally:
+            await engine.dispose()
+        assert {entry["request_id"]: entry["db_queries"] for entry in logs} == {"first": 1, "second": 3}
+        assert all(entry["db_ms"] >= 0 for entry in logs)
 
     @pytest.mark.parametrize("path", ["/up", "/ready"])
     async def test_probe_is_not_logged(self, path: str):

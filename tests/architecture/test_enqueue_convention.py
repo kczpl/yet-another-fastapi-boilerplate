@@ -13,7 +13,7 @@ def _publish_calls(source: str) -> list[int]:
         for node in ast.walk(ast.parse(source))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"delay", "apply_async"}
+        and node.func.attr in {"delay", "apply_async", "send_task"}
     ]
 
 
@@ -31,9 +31,10 @@ def _feature_imports(source: str) -> list[int]:
     [
         ("summarize_item_task.delay(item_id)", [1]),
         ("task.apply_async((item_id,), {})", [1]),
+        ('celery.send_task("tasks.report")', [1]),
         ("await enqueue_summarize_item(item_id)", []),
     ],
-    ids=["delay", "apply_async", "helper"],
+    ids=["delay", "apply_async", "send_task", "helper"],
 )
 def test_finds_direct_publish_calls(source: str, expected: list[int]):
     assert _publish_calls(source) == expected

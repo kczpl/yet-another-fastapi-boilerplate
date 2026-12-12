@@ -1,4 +1,6 @@
+import logging
 import math
+import re
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -10,6 +12,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import api_config
+from app.core.db import QueryStats, query_stats
 from app.core.exceptions import APIException, error_response
 from app.core.logger import bind_context, clear_context, log
 
@@ -55,9 +58,19 @@ def _in_networks(address: str | None, networks: Sequence[IPNetwork]) -> bool:
     return any(parsed in network for network in networks)
 
 
+def _route_template(scope: Scope) -> str:
+    # FastAPI keeps the prefix of an included router in the effective route context.
+    route = scope.get("fastapi", {}).get("effective_route_context") or scope.get("route")
+    return getattr(route, "path_format", None) or "unmatched"
+
+
+def _request_level(status: int) -> int:
+    if status >= 500:
+        return logging.ERROR
+    return logging.WARNING if status >= 400 else logging.INFO
+
+
 class LoggingMiddleware:
-    # Generates/propagates X-Request-ID, binds it to the log context and logs one
-    # line per request with method, path, status, duration and client IP.
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
@@ -67,8 +80,11 @@ class LoggingMiddleware:
             return
 
         clear_context()
-        request_id = Headers(scope=scope).get("x-request-id") or str(uuid.uuid4())
+        request_id = Headers(scope=scope).get("x-request-id", "")
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", request_id):
+            request_id = str(uuid.uuid7())
         bind_context(request_id=request_id)
+        stats = QueryStats()
         status_code = 500
         start_time = time.perf_counter()
 
@@ -80,16 +96,19 @@ class LoggingMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, send_wrapper)
+            with query_stats.set(stats):
+                await self.app(scope, receive, send_wrapper)
         finally:
             duration = time.perf_counter() - start_time
-            log.info(
+            log.log(
+                _request_level(status_code),
                 "http_request",
                 method=scope["method"],
-                path=scope["path"],
+                route=_route_template(scope),
                 status_code=status_code,
                 duration_ms=round(duration * 1000, 1),
-                client_ip=_client_ip(scope),
+                db_queries=stats.count,
+                db_ms=round(stats.seconds * 1000, 2),
             )
             clear_context()
 

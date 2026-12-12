@@ -4,12 +4,13 @@ from typing import Any
 from celery import Celery
 from celery.schedules import crontab
 from celery.signals import setup_logging as celery_setup_logging
-from celery.signals import task_prerun
+from celery.signals import task_postrun, task_prerun
 from kombu import Queue
 
 from app.core.config import celery_config
 from app.core.logger import bind_context, clear_context, setup_logging
-from app.integrations.sentry.client import init_sentry
+
+# from app.integrations.sentry.client import init_sentry
 from app.workers.queues import QUEUE_DEFAULT, QUEUE_HEAVY
 
 
@@ -19,16 +20,25 @@ def _configure_logging(**kwargs):
     setup_logging(app=app_name)
 
 
-init_sentry()
+# init_sentry()
 
 
 # Clears structlog contextvars between tasks on the same worker and binds task metadata.
 @task_prerun.connect
 def _bind_task_context(task_id: str | None = None, task: Any = None, **_):
     clear_context()
-    delivery_info = getattr(task.request, "delivery_info", None) or {}
-    context = {"task_id": task_id, "task_name": task.name, "queue": delivery_info.get("routing_key")}
+    context = {
+        "task_id": task_id,
+        "task_name": task.name,
+        "queue": (task.request.delivery_info or {}).get("routing_key"),
+        "request_id": (task.request.headers or {}).get("request_id"),
+    }
     bind_context(**{key: value for key, value in context.items() if value})
+
+
+@task_postrun.connect
+def _clear_task_context(**_):
+    clear_context()
 
 
 celery = Celery(
@@ -79,14 +89,12 @@ celery.conf.update(
     broker_pool_limit=3,
     beat_sync_every=1,
     beat_schedule={
-        # Example cron — replace with your own. Use crontab(...), not timedelta(...),
-        # so Sentry Crons (monitor_beat_tasks=True) reads cron expressions.
+        # Use crontab for compatibility with the optional Sentry Crons integration.
         "example-cleanup": {
             "task": "tasks.example_cleanup",
             "schedule": crontab(hour=3, minute=0),  # 3 AM UTC daily
         },
-        # Per-queue liveness probes — one per worker queue. A missed Sentry Cron
-        # check-in means that queue's worker is down or wedged.
+        # Each heartbeat checks one worker queue.
         "heartbeat-default": {"task": "tasks.heartbeat_default", "schedule": crontab(minute="*/5")},
         "heartbeat-heavy": {"task": "tasks.heartbeat_heavy", "schedule": crontab(minute="*/5")},
     },

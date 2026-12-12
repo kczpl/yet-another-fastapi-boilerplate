@@ -4,6 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from uuid import UUID
 
+from structlog.contextvars import get_contextvars
+
+from app.core.logger import log
 from app.workers.base import BaseTask
 from app.workers.celery import celery
 from app.workers.registry import summarize_item_task
@@ -20,7 +23,11 @@ _publisher = ThreadPoolExecutor(max_workers=celery.conf.broker_pool_limit, threa
 async def _delay(task: BaseTask, *args: object) -> None:
     # The copied context keeps the log and trace context of the caller in the publish.
     context = contextvars.copy_context()
-    await asyncio.get_running_loop().run_in_executor(_publisher, partial(context.run, task.delay, *args))
+    request_id = get_contextvars().get("request_id")
+    headers = {"request_id": request_id} if request_id else {}
+    publish = partial(context.run, task.apply_async, args=args, headers=headers)
+    result = await asyncio.get_running_loop().run_in_executor(_publisher, publish)
+    log.info("celery_task_enqueued", task_id=result.id, task_name=task.name)
 
 
 async def enqueue_summarize_item(item_id: UUID) -> None:

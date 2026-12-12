@@ -28,12 +28,15 @@ app/
 │   └── agents/              # Optional AI wrapper
 ├── services/base.py         # Shared AsyncSession constructor
 ├── workers/                 # Optional Celery infrastructure and task registry
-├── integrations/sentry/     # Optional DSN; no telemetry in development
+├── integrations/sentry/     # Sentry client, commented out by default
 └── utils/time.py
 ```
 
 Request flow: **routes → services → repository**. Resource dependencies can load
 an entity directly from the repository and return a 404 before calling a service.
+The example uses `ValidItem` for reads and `LockedItem` for PATCH and DELETE. The latter
+refreshes the entity and holds a row lock until the write commits.
+
 Services accept `AsyncSession` and return entities or typed data. Routes own the
 API envelope, and Pydantic validates/serializes at the HTTP boundary.
 
@@ -80,6 +83,32 @@ just app
 containers, so switching between host and Docker requires no edits. Keep JSON values in
 single quotes: `just` removes the double quotes of an unquoted value.
 
+## Diagnose a request
+
+Compose writes JSON. Run `just metrics` to group the last 1,000 API log lines by method and
+route template. Each group shows the request count, status counts, p50 and p95 latency,
+p95 database time, the largest query count and the slowest request ID. Use `just metrics 5000`
+for a larger sample. The command needs no collector or additional packages.
+
+Use the response header `X-Request-ID` to find the request, its error key and related tasks.
+For example, replace `demo-42` with that ID in `just logs api | grep -F demo-42`. With workers,
+use `just logs api workers | grep -F demo-42`. See [the field definitions](docs/deployment.md#request-logs-and-metrics).
+
+## Enable Sentry
+
+The SDK dependency and code are commented out. Even with `--all-extras`, setting
+`SENTRY_DSN` alone has no effect. JSON logs and `just metrics` work without Sentry.
+
+1. Uncomment `sentry-sdk` in `pyproject.toml` and both `SENTRY_*` fields in `app/core/config.py`.
+2. Remove one comment prefix from each line in `app/integrations/sentry/client.py`.
+3. Uncomment the `init_sentry` import and call in `app/main.py` and, for workers, in
+   `app/workers/celery.py`. Restore the `SENTRY_DSN` reset in `tests/conftest.py`.
+4. For AI cost tracking in Sentry, uncomment the `sentry_sdk` import, the
+   `_emit_sentry_ai_context` call and its function definition in `app/core/agents.py`.
+5. Run `uv lock`, `just setup`, `just ruff` and `just ci`. Rebuild the deployment images.
+
+Set `SENTRY_DSN` through deployment secrets in staging or production. `SENTRY_RELEASE` is optional.
+
 ## Optional workers and AI
 
 | Installation | Includes |
@@ -109,7 +138,11 @@ API; see [the AI rule](.agents/rules/backend/ai-agents.md). Tests never call a l
 Generate with `just makemigration "description"` and review upgrade/downgrade before
 running `just migrate`. Tables and `alembic_version` live in `public`. Autogenerate inspects
 only registered model tables, so **removing a model requires an explicit, reviewed
-`drop_table` migration**. Details: [the database rule](.agents/rules/backend/database.md).
+`drop_table` migration**. Alembic compares CHECK names. Review predicate changes manually
+and test them against PostgreSQL. See [the database rule](.agents/rules/backend/database.md).
+
+For an existing example database, check for non-v7 IDs, whitespace-only names and descriptions
+longer than 10,000 characters before upgrading. The new constraints reject these rows.
 
 ## Quality and tests
 
@@ -138,8 +171,9 @@ correction. Ruff bans keep `SessionLocal`, the loggers, the Bedrock model and th
 decorator behind their wrappers; no `# noqa` switches them off. `tests/architecture/` reads the
 source: imports go down the layers, repositories never commit, only the `enqueue_*` helpers
 publish tasks, models follow the database conventions, each route authenticates or is listed
-as public, and logs carry no personal data. In each test, `tests/transaction_guard.py` fails a
-task that is queued over uncommitted writes. See [gates](.agents/references/gates.md).
+as public, and log calls avoid common sensitive field names. In each test,
+`tests/transaction_guard.py` fails a task queued over uncommitted writes.
+See [gates](.agents/references/gates.md).
 
 ## Deployment
 

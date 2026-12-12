@@ -21,7 +21,7 @@ send. Add `| None` only to a field that the client can clear.
 
 Feature `dependencies.py` loads resources and checks HTTP identity/access. Reuse annotated
 dependencies such as `ValidItem`; pass the loaded object to services instead of fetching it
-again. Keep database queries in `repository.py`.
+again. The import gate lets dependencies load from a repository. Routes call services.
 
 Routes construct services with the injected `AsyncDb` session. Services themselves take a plain
 `AsyncSession`, so they work in HTTP, workers and direct tests without FastAPI annotations.

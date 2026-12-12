@@ -42,6 +42,8 @@ def run_migrations_for_schema(connection: Connection) -> None:
         include_schemas=True,
         include_name=include_name,
         compare_server_default=True,
+        # All checks have names. Review changes to their expressions by hand.
+        autogenerate_plugins=["alembic.autogenerate.*", "alembic.ext.checkconstraint_byname"],
     )
     with context.begin_transaction():
         context.run_migrations()

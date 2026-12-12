@@ -7,8 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core import db
 from app.core.db import AppSession, connect_args, engine, on_commit, session_scope, to_psycopg_url
-from app.features.items.models import Item
-from tests.factories.item import ItemFactory
+from tests.factories.probe import Probe, ProbeFactory
 
 
 @pytest.mark.parametrize(
@@ -126,9 +125,10 @@ class _Recorder:
         self.calls.append((name, self.db.in_transaction()))
 
 
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_runs_callbacks_once_in_order_after_the_commit(db_session: AsyncSession):
     record = _Recorder(db_session)
-    await ItemFactory.create()
+    await ProbeFactory.create()
 
     on_commit(db_session, record, "first")
     on_commit(db_session, record, name="second")
@@ -140,37 +140,40 @@ async def test_on_commit_runs_callbacks_once_in_order_after_the_commit(db_sessio
 
 
 @pytest.mark.parametrize("end", ["rollback", "close", "reset"])
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_callback_of_an_ended_transaction_never_runs(db_session: AsyncSession, end: str):
     record = _Recorder(db_session)
-    await ItemFactory.create()
+    await ProbeFactory.create()
     on_commit(db_session, record, "dropped")
 
     await getattr(db_session, end)()
-    await ItemFactory.create()
+    await ProbeFactory.create()
     on_commit(db_session, record, "next")
     await db_session.commit()
 
     assert record.calls == [("next", False)]
 
 
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_callback_of_a_failed_commit_never_runs(db_session: AsyncSession):
     record = _Recorder(db_session)
-    db_session.add(Item(name="Invalid", status="unknown"))
+    db_session.add(Probe(name=""))
     on_commit(db_session, record, "lost")
 
-    with pytest.raises(IntegrityError, match="items_status_check"):
+    with pytest.raises(IntegrityError, match="probe_name"):
         await db_session.commit()
     await db_session.rollback()
-    await ItemFactory.create()
+    await ProbeFactory.create()
     on_commit(db_session, record, "next")
     await db_session.commit()
 
     assert record.calls == [("next", False)]
 
 
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_failed_callback_keeps_the_commit_and_skips_the_rest(db_session: AsyncSession):
     record = _Recorder(db_session)
-    item = await ItemFactory.create()
+    row = await ProbeFactory.create()
 
     async def fail() -> None:
         raise RuntimeError("broker unavailable")
@@ -182,12 +185,13 @@ async def test_on_commit_failed_callback_keeps_the_commit_and_skips_the_rest(db_
     await db_session.rollback()
 
     assert record.calls == []
-    assert await db_session.scalar(select(Item.id).where(Item.id == item.id)) == item.id
+    assert await db_session.scalar(select(Probe.id).where(Probe.id == row.id)) == row.id
 
 
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_in_a_savepoint_is_refused(db_session: AsyncSession):
     record = _Recorder(db_session)
-    await ItemFactory.create()
+    await ProbeFactory.create()
     async with db_session.begin_nested():
         with pytest.raises(RuntimeError, match="outside begin"):
             on_commit(db_session, record, "refused")
@@ -207,10 +211,11 @@ async def test_on_commit_in_a_begin_block_is_refused(db_session: AsyncSession):
     assert record.calls == []
 
 
+@pytest.mark.usefixtures("probe_table")
 async def test_on_commit_without_an_open_transaction_is_refused(db_session: AsyncSession):
     # No commit follows, for example after the commit of the use case. The callback would be lost.
     record = _Recorder(db_session)
-    await ItemFactory.create()
+    await ProbeFactory.create()
     await db_session.commit()
 
     with pytest.raises(RuntimeError, match="needs an open transaction"):

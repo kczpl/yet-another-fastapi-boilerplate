@@ -28,6 +28,29 @@ Do not use `/ready` for a restart check: a database outage then restarts each pr
 probes skip the request log and the rate limit. A failed readiness check logs
 `readiness_check_failed`.
 
+## Request logs and metrics
+
+The API writes one `http_request` event per request that reaches the logging middleware.
+Probes and CORS preflights skip it. Use `LOG_LEVEL=INFO` for a complete sample. Logs use JSON
+in containers and when redirected. A development terminal gets human-readable output.
+
+| Field | Meaning |
+|---|---|
+| `method`, `route`, `status_code` | Group on the matched route template. Unmatched paths and early rejections use `unmatched`. |
+| `duration_ms` | Wall time through the ASGI app, including response streaming and background work. |
+| `db_queries`, `db_ms` | SQL executions started and cumulative time in successful cursor calls on the app engine. Pool waits and commits are outside this time. |
+| `error_key`, `error_type` | The application key on error responses and the exception class on unexpected failures. |
+| `request_id` | The response's `X-Request-ID`. The API accepts 1–64 ASCII letters, digits, dots, underscores or hyphens and generates UUIDv7 otherwise. |
+
+Use an opaque request ID. A client can reuse it. Keep IDs out of metric labels. Follow
+`celery_task_enqueued` to `celery_task_completed` or `celery_task_failed` by `request_id` and
+`task_id`. Task duration excludes queue wait. For a server error, `unhandled_exception`
+includes the exception class and stack locations. Exception messages may contain user data.
+
+`just metrics` reads a bounded sample of Compose logs. For saved JSON lines run
+`uv run --no-sync python -m scripts.metrics < api.jsonl`. Percentiles use the nearest rank.
+For retention and alerts, aggregate the JSON from every replica in the deployment's log system.
+
 ## Shutdown
 
 On SIGTERM, Uvicorn stops new connections and waits for the open requests. After 25 s

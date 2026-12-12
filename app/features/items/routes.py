@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, status
 from app.core.db import AsyncDb
 from app.core.pagination import Pagination
 from app.core.responses import MESSAGES, APIResponse
-from app.features.items.dependencies import ValidItem
+from app.features.items.dependencies import LockedItem, ValidItem
 from app.features.items.schemas import ItemCreate, ItemListResponse, ItemResponse, ItemUpdate
 from app.features.items.services.create import CreateItemService
 from app.features.items.services.delete import DeleteItemService
@@ -38,12 +38,12 @@ async def get_item(item: ValidItem) -> dict:
 
 
 @router.patch("/items/{item_id}", response_model=APIResponse[ItemResponse])
-async def update_item(item: ValidItem, body: ItemUpdate, db: AsyncDb) -> dict:
+async def update_item(item: LockedItem, body: ItemUpdate, db: AsyncDb) -> dict:
     # model_dump() leaves out the MISSING fields, so only the sent fields change.
     return {"data": await UpdateItemService(db).call(item, **body.model_dump())}
 
 
 @router.delete("/items/{item_id}", response_model=APIResponse[None])
-async def delete_item(item: ValidItem, db: AsyncDb) -> dict:
+async def delete_item(item: LockedItem, db: AsyncDb) -> dict:
     await DeleteItemService(db).call(item)
     return {"message": MESSAGES["deleted"]}

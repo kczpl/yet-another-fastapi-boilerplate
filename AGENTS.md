@@ -67,6 +67,8 @@ gate: read [gates](.agents/references/gates.md).
   the checkout its own ports. Never assume port 8000; read `just urls`.
 - `just up` starts the stack in the background and waits until it is healthy. `just logs api`
   prints recent logs and stops. `just seed` loads demo data. `just down` stops the stack.
+- `just metrics` groups recent HTTP and SQL timings by route. Trace a response by its
+  `X-Request-ID` in the API and worker logs.
 - `uv sync --locked` installs only the core. `just app`, `just workers` and `just cron` run the
   installed environment on the host without a resync.
 - `just ruff` formats and fixes. `just ci` runs `lint`, `gates`, `types`, `complexity` and `test`.

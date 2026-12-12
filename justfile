@@ -26,6 +26,12 @@ down *flags:
 logs *args:
   docker compose logs --tail=200 {{ args }}
 
+# Summarize HTTP and database metrics from the last N API log lines.
+metrics $lines="1000":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  docker compose logs --no-log-prefix --no-color --tail="$lines" api | uv run --no-sync python -m scripts.metrics
+
 # Show the state of the containers.
 ps:
   docker compose ps

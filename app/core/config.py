@@ -13,8 +13,8 @@ class Config(BaseSettings):
     ENVIRONMENT: Literal["development", "local", "staging", "production"] = "development"
     LOG_LEVEL: str = "INFO"
 
-    SENTRY_DSN: str | None = None
-    SENTRY_RELEASE: str | None = None
+    # SENTRY_DSN: str | None = None
+    # SENTRY_RELEASE: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

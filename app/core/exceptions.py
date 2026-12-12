@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.core.errors import ERRORS
-from app.core.logger import log
+from app.core.logger import bind_context, log
 
 
 class APIException(HTTPException):
@@ -70,6 +70,7 @@ def error_response(
     status_code: int, error_key: str, data: dict, headers: Mapping[str, str] | None = None
 ) -> JSONResponse:
     # Wire format carries the i18n key (like MESSAGES); the short key stays in logs.
+    bind_context(error_key=error_key)
     return JSONResponse(status_code=status_code, content={"error": ERRORS[error_key], "data": data}, headers=headers)
 
 
@@ -78,8 +79,6 @@ def error_response(
 
 async def handle_api_exception(request: Request, exc: Exception) -> JSONResponse:
     exc = cast(APIException, exc)
-    logger = log.error if exc.status_code >= 500 else log.warning
-    logger("api_error", error_key=exc.error_key, path=request.url.path, status=exc.status_code)
     return error_response(exc.status_code, exc.error_key, exc.kwargs)
 
 
@@ -87,7 +86,6 @@ async def handle_http_exception(request: Request, exc: Exception) -> JSONRespons
     exc = cast(HTTPException, exc)
     fallback = "server_error" if exc.status_code >= 500 else "bad_request"
     error_key = _HTTP_STATUS_ERRORS.get(exc.status_code, fallback)
-    log.warning("http_error", detail=exc.detail, path=request.url.path, status=exc.status_code)
     return error_response(exc.status_code, error_key, {"detail": exc.detail}, headers=exc.headers)
 
 
@@ -101,12 +99,13 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
         }
         for error in exc.errors()
     ]
-    log.warning("validation_error", path=request.url.path, details=details)
+    bind_context(validation_errors=len(details))
     return error_response(422, "validation_error", {"details": details})
 
 
 async def handle_generic_exception(request: Request, exc: Exception) -> JSONResponse:
-    log.error("unhandled_exception", exc_info=exc, path=request.url.path)
+    bind_context(error_type=type(exc).__name__)
+    log.error("unhandled_exception", exc_info=exc)
     return error_response(500, "server_error", {})
 
 

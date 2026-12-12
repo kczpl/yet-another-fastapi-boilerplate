@@ -9,7 +9,7 @@ os.environ["DATABASE_URL"] = (
     f"postgresql+psycopg://app_test:app_test@localhost:{os.environ.get('POSTGRES_TEST_PORT', '5433')}/app_test"
 )
 os.environ["ENVIRONMENT"] = "development"
-os.environ["SENTRY_DSN"] = ""
+# os.environ["SENTRY_DSN"] = ""
 os.environ["CORS_ORIGINS"] = '["http://localhost:3000"]'
 os.environ["RATE_LIMIT_PER_MINUTE"] = "0"  # tests/core/test_security.py enables it per test
 
@@ -18,6 +18,7 @@ import pytest_asyncio
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.db import AppSession, get_db
@@ -96,11 +97,20 @@ async def db_session(engine: AsyncEngine) -> AsyncGenerator[AsyncSession]:
     await connection.close()
 
 
+@pytest_asyncio.fixture
+async def probe_table(db_session: AsyncSession) -> None:
+    await db_session.execute(
+        text(
+            "CREATE TEMP TABLE transaction_probe (id uuid PRIMARY KEY, name text NOT NULL CONSTRAINT probe_name CHECK (name <> ''))"
+        )
+    )
+    # A test can roll back its own writes and still use the table.
+    await db_session.commit()
+
+
 @pytest.fixture(autouse=True)
 def mock_celery():
-    # No test ever reaches the broker: .delay() / .apply_async() on every task is a
-    # mock. Celery calls it as apply_async(args, kwargs), so assert with
-    # `mock_celery.assert_called_once_with((item_id,), {})`.
+    # Patch the broker boundary. Assert both the task arguments and the request header.
     if find_spec("celery") is None:
         yield None
         return

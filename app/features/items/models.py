@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, String, Text, column, text
+from sqlalchemy import CheckConstraint, DateTime, Index, String, Text, column, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,8 +17,12 @@ VALID_ITEM_STATUSES = ("active", "archived")
 class Item(Base):
     __tablename__ = "items"
     __table_args__ = (
-        # Short constraint name — the naming convention expands it to "items_status_check".
+        # uuid_extract_version returns NULL for UUIDs outside the RFC variant.
+        CheckConstraint("uuid_extract_version(id) IS NOT DISTINCT FROM 7", name="id_version"),
+        CheckConstraint("name ~ '[^[:space:]]'", name="name"),
+        CheckConstraint("char_length(description) <= 10000", name="description"),
         CheckConstraint(column("status").in_(VALID_ITEM_STATUSES), name="status"),
+        Index(None, "created_at", "id"),
         {"schema": "public"},
     )
 

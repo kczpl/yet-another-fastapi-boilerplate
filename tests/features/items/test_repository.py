@@ -1,4 +1,8 @@
+from uuid import UUID
+
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.items import repository
@@ -63,3 +67,23 @@ class TestItemCrud:
         assert row.id.version == 7
         assert row.status == "active"
         assert row.created_at.tzinfo is not None
+
+    @pytest.mark.parametrize(
+        ("values", "constraint"),
+        [
+            ({"id": UUID("00000000-0000-4000-8000-000000000001")}, "items_id_version_check"),
+            ({"id": UUID(int=0)}, "items_id_version_check"),
+            ({"name": " \t\n"}, "items_name_check"),
+            ({"description": "x" * 10_001}, "items_description_check"),
+            ({"status": "unknown"}, "items_status_check"),
+        ],
+        ids=["uuid4", "non_rfc_uuid", "blank_name", "long_description", "unknown_status"],
+    )
+    async def test_database_rejects_invalid_writes(self, db_session: AsyncSession, values: dict, constraint: str):
+        insert = text(
+            "INSERT INTO public.items (id, name, description, status) "
+            "VALUES (coalesce(:id, uuidv7()), :name, :description, :status)"
+        )
+        valid = {"id": None, "name": "Valid", "description": None, "status": "active"}
+        with pytest.raises(IntegrityError, match=constraint):
+            await db_session.execute(insert, valid | values)

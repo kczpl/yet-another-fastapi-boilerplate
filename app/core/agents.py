@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-import sentry_sdk
+# import sentry_sdk
 from genai_prices import calc_price
 from pydantic_ai import UsageLimits
 from pydantic_ai.models.bedrock import BedrockConverseModel, BedrockModelSettings
@@ -64,7 +64,7 @@ def log_agent_cost(event: str, usage: RunUsage, model_name: str, **extra: object
         total_cost_usd=cost["total"] if cost else None,
         **extra,
     )
-    _emit_sentry_ai_context(event, model_name, cost)
+    # _emit_sentry_ai_context(event, model_name, cost)
 
 
 def _calc_cost_usd(usage: RunUsage, model_name: str) -> dict[str, float] | None:
@@ -80,13 +80,13 @@ def _calc_cost_usd(usage: RunUsage, model_name: str) -> dict[str, float] | None:
     }
 
 
-def _emit_sentry_ai_context(event: str, model_name: str, cost: dict[str, float] | None) -> None:
-    if not sentry_sdk.is_initialized():
-        return
-    sentry_sdk.set_tag("ai_agent", event)
-    sentry_sdk.set_tag("ai_model", model_name)
-    span = sentry_sdk.get_current_span()
-    if span is not None and cost is not None:
-        span.set_data("gen_ai.cost.input_tokens", cost["input"])
-        span.set_data("gen_ai.cost.output_tokens", cost["output"])
-        span.set_data("gen_ai.cost.total_tokens", cost["total"])
+# def _emit_sentry_ai_context(event: str, model_name: str, cost: dict[str, float] | None) -> None:
+#     if not sentry_sdk.is_initialized():
+#         return
+#     sentry_sdk.set_tag("ai_agent", event)
+#     sentry_sdk.set_tag("ai_model", model_name)
+#     span = sentry_sdk.get_current_span()
+#     if span is not None and cost is not None:
+#         span.set_data("gen_ai.cost.input_tokens", cost["input"])
+#         span.set_data("gen_ai.cost.output_tokens", cost["output"])
+#         span.set_data("gen_ai.cost.total_tokens", cost["total"])

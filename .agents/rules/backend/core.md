@@ -71,13 +71,11 @@ proxy, set `FORWARDED_ALLOW_IPS` to the proxy addresses. If you do not, all clie
 proxy IP and so they share one rate-limit count and one block decision. Do not parse
 X-Forwarded-For in the app.
 
-`LoggingMiddleware` clears and binds the log context for each request, propagates X-Request-ID
-and logs one `http_request` event. It skips the probes. Use static event names and put the
-values in fields. Structlog writes JSON outside development. Do not log secrets, request bodies
-or prompts.
-Log ids and counts, never personal data (email addresses, phone numbers, names, user text).
-`tests/architecture/test_log_fields.py` rejects the common field names in `log.*` and
-`bind_context` calls.
+`LoggingMiddleware` binds a validated request ID and logs one `http_request` with the route
+template, status, duration, error key and SQL counts and timings. Use `just metrics` to compare
+routes. Use static event names. Log IDs and counts. Keep raw paths, client IPs, personal data,
+secrets, bodies, exception messages and prompts out of logs. The log gate rejects common field
+names and suffixes in `log.*` and `bind_context` calls. Structlog writes JSON outside a local TTY.
 
 ## Probes
 

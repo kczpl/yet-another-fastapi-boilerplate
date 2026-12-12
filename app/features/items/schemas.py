@@ -4,9 +4,10 @@ from typing import Annotated
 
 from pydantic import MISSING, BaseModel, ConfigDict, StringConstraints
 
-ItemName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+# PostgreSQL text columns cannot store a zero byte.
+ItemName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255, pattern=r"^[^\x00]*$")]
 # The summarizer sends the description to the model. The limit caps the input of one request.
-ItemDescription = Annotated[str, StringConstraints(max_length=10_000)]
+ItemDescription = Annotated[str, StringConstraints(max_length=10_000, pattern=r"^[^\x00]*$")]
 
 
 class ItemCreate(BaseModel):

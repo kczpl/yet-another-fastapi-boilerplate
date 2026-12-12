@@ -31,6 +31,7 @@ then the command again.
 | `just urls` | Prints the API, PostgreSQL and Redis addresses of this checkout. |
 | `just ps` | Shows the state of the containers. |
 | `just logs api` | Prints the last 200 log lines of a service and stops. Add `-f` only to follow them. |
+| `just metrics` | Summarizes HTTP status counts, latency and SQL work by route in the last 1,000 API log lines. |
 | `just seed` | Loads the demo data into an empty database. Safe to run again. |
 | `just down` | Stops all services of this checkout, also the test database and the workers. Keeps the data. |
 
@@ -50,6 +51,14 @@ curl -s "http://localhost:$API_PORT/openapi.json"
 
 In development, `/docs` shows each route. `PUBLIC_ROUTES` in
 `tests/architecture/test_route_inventory.py` lists the routes that need no login.
+
+## Trace a failure
+
+1. Read the response's `X-Request-ID` or take `slowest_request_id` from `just metrics`.
+2. Run `docker compose --profile workers logs --tail=1000 api workers | grep -F -- "$request_id"`
+   with that ID. Match `task_id` when one request queues several tasks.
+3. Check `error_key` and the stack locations. Compare `db_queries` and `db_ms` with
+   `duration_ms` for the same route. A large query count can indicate an N+1 query.
 
 ## Run the checks
 

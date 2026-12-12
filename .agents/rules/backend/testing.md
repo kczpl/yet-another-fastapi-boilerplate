@@ -51,6 +51,8 @@ Mirror features under `tests/features/<domain>/`: route tests, repository tests 
 Core pure tests should run without requesting DB fixtures. Factories in `tests/factories/`
 subclass `BaseFactory[Model]` and build minimal valid rows. `await Factory.create()` returns the
 typed model. The fixture binds imported factory subclasses to the test session.
+The import gate keeps shared tests independent of features. Use the temporary `probe_table`
+and `ProbeFactory` for transaction tests. Put tests of real services under their feature.
 Pass relationships/FKs explicitly; no speculative factory derivation framework.
 
 Patch third-party APIs and Celery publishing. `mock_celery` prevents task `.delay()` /

@@ -10,10 +10,11 @@ from app.core.db import AsyncDb, engine
 from app.core.exceptions import setup_exception_handlers
 from app.core.logger import log, setup_logging
 from app.core.security import setup_security_middleware
-from app.integrations.sentry.client import init_sentry
+
+# from app.integrations.sentry.client import init_sentry
 
 setup_logging()
-init_sentry()
+# init_sentry()
 
 
 @asynccontextmanager
