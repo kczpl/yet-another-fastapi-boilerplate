@@ -1,9 +1,0 @@
-# Linux, Python 3.14. Import 152 ms, startup 152 ms, peak 50 MiB, 22.5k probes/s.
-# 17 packages, tests 0.87 s, image 195 MiB.
-import_ms = 350
-startup_ms = 400
-peak_mib = 70
-packages = 17
-requests_s = 8000
-test_s = 4
-image_mib = 225

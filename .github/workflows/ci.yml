@@ -25,6 +25,11 @@ jobs:
           python-version: "3.14"
           enable-cache: true
       - run: uv sync --locked
+      - name: Test the empty template before loading its examples
+        if: hashFiles('maintenance/check.sh') != ''
+        run: |
+          uv run --no-sync pytest
+          git archive HEAD:examples | tar -x
       - run: uv run --no-sync ruff format --check
       - run: uv run --no-sync ruff check
       - run: uv run --no-sync ruff check --config pyproject.toml --select TID251,TID252,ASYNC210,ASYNC251 --ignore-noqa --no-cache

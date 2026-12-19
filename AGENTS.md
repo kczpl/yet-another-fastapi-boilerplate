@@ -10,8 +10,9 @@ Use the branch from the request. Otherwise choose by the requirements.
 | `sqlite` | One host with local data and short writes. |
 | `full` | PostgreSQL, shared writes across replicas, Celery, Redis or Bedrock workers. |
 
-AI alone does not require a database. Read [new project](.agents/references/new-project.md).
-For changes to the templates read [maintenance](maintenance/README.md).
+In a template checkout, read the [new project guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
+or the [maintenance guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
+in the local .agents/references directory.
 
 ## Work on this project
 
