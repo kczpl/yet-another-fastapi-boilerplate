@@ -4,12 +4,11 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 from time import perf_counter
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import MetaData, event
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, SessionTransaction, SessionTransactionOrigin
+from sqlalchemy.pool import AsyncAdaptedQueuePool, PoolProxiedConnection
 
 from app.core.config import database_config
 
@@ -37,45 +36,87 @@ def to_psycopg_url(url: str) -> str:
     return url
 
 
-def connect_args(idle_in_transaction_timeout: int) -> dict[str, str]:
-    # A transaction left open across a slow call then fails fast, also in development.
-    if idle_in_transaction_timeout == 0:
-        return {}
-    return {"options": f"-c idle_in_transaction_session_timeout={idle_in_transaction_timeout * 1000}"}
-
-
-engine = create_async_engine(
-    to_psycopg_url(database_config.DATABASE_URL),
-    hide_parameters=True,
-    pool_pre_ping=True,
-    pool_size=database_config.POOL_SIZE,
-    max_overflow=database_config.POOL_MAX_OVERFLOW,
-    pool_timeout=database_config.POOL_TIMEOUT,
-    pool_recycle=database_config.POOL_RECYCLE,
-    connect_args=connect_args(database_config.IDLE_IN_TRANSACTION_TIMEOUT),
-)
+def connect_args(idle_in_transaction_timeout: int, statement_ms: int = 0, lock_ms: int = 0) -> dict[str, str]:
+    # Omit disabled settings so deployments can set them on the PostgreSQL role.
+    limits = {
+        "idle_in_transaction_session_timeout": idle_in_transaction_timeout * 1000,
+        "statement_timeout": statement_ms,
+        "lock_timeout": lock_ms,
+    }
+    options = " ".join(f"-c {name}={value}" for name, value in limits.items() if value)
+    return {"options": options} if options else {}
 
 
 @dataclass(slots=True)
 class QueryStats:
     count: int = 0
     seconds: float = 0
+    slowest: float = 0
+    pool_seconds: float = 0
+
+    def fields(self) -> dict[str, float]:
+        return {
+            "db_queries": self.count,
+            "db_ms": round(self.seconds * 1000, 2),
+            "db_pool_wait_ms": round(self.pool_seconds * 1000, 2),
+            "db_slowest_query_ms": round(self.slowest * 1000, 2),
+        }
 
 
 query_stats = ContextVar[QueryStats | None]("query_stats", default=None)
 
 
-@event.listens_for(engine.sync_engine, "before_cursor_execute")
+class _TimedPool(AsyncAdaptedQueuePool):
+    def connect(self) -> PoolProxiedConnection:
+        # Measure the full checkout, including connect, pre-ping and failed attempts.
+        stats = query_stats.get()
+        if stats is None:
+            return super().connect()
+        start = perf_counter()
+        try:
+            return super().connect()
+        finally:
+            stats.pool_seconds += perf_counter() - start
+
+
 def _start_query(conn, cursor, statement, parameters, context, executemany) -> None:
     if stats := query_stats.get():
         stats.count += 1
-        conn.info["query_start"] = perf_counter()
+        context.query_start = perf_counter()
 
 
-@event.listens_for(engine.sync_engine, "after_cursor_execute")
 def _finish_query(conn, cursor, statement, parameters, context, executemany) -> None:
-    if stats := query_stats.get():
-        stats.seconds += perf_counter() - conn.info.pop("query_start")
+    _record_query(context)
+
+
+def _record_query(context) -> None:
+    start = getattr(context, "query_start", None)
+    if start is not None and (stats := query_stats.get()):
+        context.query_start = None
+        elapsed = perf_counter() - start
+        stats.seconds += elapsed
+        stats.slowest = max(stats.slowest, elapsed)
+
+
+def create_db_engine(statement_ms: int, lock_ms: int) -> AsyncEngine:
+    db = create_async_engine(
+        to_psycopg_url(database_config.DATABASE_URL),
+        hide_parameters=True,
+        poolclass=_TimedPool,
+        pool_pre_ping=True,
+        pool_size=database_config.POOL_SIZE,
+        max_overflow=database_config.POOL_MAX_OVERFLOW,
+        pool_timeout=database_config.POOL_TIMEOUT,
+        pool_recycle=database_config.POOL_RECYCLE,
+        connect_args=connect_args(database_config.IDLE_IN_TRANSACTION_TIMEOUT, statement_ms, lock_ms),
+    )
+    event.listen(db.sync_engine, "before_cursor_execute", _start_query)
+    event.listen(db.sync_engine, "after_cursor_execute", _finish_query)
+    event.listen(db.sync_engine, "handle_error", lambda error: _record_query(error.execution_context))
+    return db
+
+
+engine = create_db_engine(database_config.STATEMENT_TIMEOUT_MS, database_config.LOCK_TIMEOUT_MS)
 
 
 _ON_COMMIT = "on_commit"
@@ -132,16 +173,14 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
         yield session
 
 
-AsyncDb = Annotated[AsyncSession, Depends(get_db)]
-
-
 # Unit of work for Celery tasks — commits on success, rolls back on error.
 @asynccontextmanager
-async def session_scope() -> AsyncGenerator[AsyncSession]:
-    async with SessionLocal() as session:
+async def session_scope(*, bind: AsyncEngine | None = None) -> AsyncGenerator[AsyncSession]:
+    session = SessionLocal(bind=bind) if bind is not None else SessionLocal()
+    async with session:
         try:
             yield session
             await session.commit()
-        except Exception:
+        except BaseException:
             await session.rollback()
             raise

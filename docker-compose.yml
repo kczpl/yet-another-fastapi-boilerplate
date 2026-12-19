@@ -42,7 +42,7 @@ services:
       context: .
       args:
         APP_EXTRA: ${APP_EXTRA:-workers}
-    command: /app/.venv/bin/celery -A app.workers.celery:celery worker --loglevel=info -Q default,heavy
+    command: /app/.venv/bin/celery -A app.workers.celery:celery worker --loglevel=info -Q ${WORKER_QUEUES:-default,heavy}
     restart: unless-stopped
     stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-11m}
     volumes:

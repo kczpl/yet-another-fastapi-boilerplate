@@ -31,12 +31,11 @@ Remove the example from the shared files:
 
 | File | Remove |
 |---|---|
-| `app/api/__init__.py` | The items router and the `ai_routes` block. |
+| `app/api/__init__.py` | The items router, the `ai_routes` block and the `find_spec` import. |
 | `app/models.py` | `Item`. Keep `__all__: list[str] = []` until the first model. |
 | `app/core/errors.py` | The items section of `ERRORS`. |
 | `app/workers/registry.py` | `summarize_item_task` and `example_cleanup_task`. |
 | `app/workers/enqueue.py` | `enqueue_summarize_item` and its import. |
-| `app/workers/celery.py` | The `example-cleanup` beat entry. |
 | `scripts/seed.py` | The items code. `seed()` returns 0 until a feature has demo data. |
 | `tests/architecture/test_route_inventory.py` | The items routes in `PUBLIC_ROUTES`. Set `AI_ROUTES: set[tuple[str, str]] = set()`. |
 
@@ -44,7 +43,8 @@ The rules use the example as an illustration. Find these places with
 `grep -rn -i item AGENTS.md .agents/rules` and replace them with your own code, or remove them.
 
 Run `just ruff` to remove unused imports. The infrastructure tests use temporary tables.
-The guards also run without a feature, a repository or a migration.
+The guards also run without a feature, a repository or a migration. The template tests start
+the API without the example in a temporary directory before you remove it.
 
 ## 3. Remove the AI extra (optional)
 
@@ -54,7 +54,7 @@ Keep the `ai` extra when the project calls a model. If not:
 git rm -q app/core/agents.py .agents/rules/backend/ai-agents.md
 ```
 
-- `app/core/config.py`: remove `AIConfig` and `ai_config`.
+- `app/core/config.py`: remove `AIConfig`. The instance lives in the deleted agent module.
 - `.env.example`: remove the AWS, Bedrock and `AI_REQUEST_TIMEOUT` lines and the `APP_EXTRA=ai`
   example.
 - `pyproject.toml`: remove the `ai` extra, the two Bedrock entries of `banned-api` and the

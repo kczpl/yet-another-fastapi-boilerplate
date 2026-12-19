@@ -17,7 +17,7 @@ paths:
 - Put imports at the module top. Exceptions: optional integrations, and deferred imports in
   Celery task bodies (do not import services or network clients before the fork).
 - In `async def`, never call blocking I/O or CPU-heavy work. Use an async client or
-  `await asyncio.to_thread(...)`. Ruff `ASYNC` does not catch most of these calls.
+  `await asyncio.to_thread(...)`. The async gate checks blocking clients and `asyncio.run()`.
 
 ## Complexity and types
 
@@ -32,7 +32,7 @@ before FastAPI validates the response again.
 
 ## Project gates
 
-`just gates` runs the ruff wrapper bans (TID251) and `tests/architecture/` without a database.
+`just gates` runs the strict Ruff checks and `tests/architecture/` without a database.
 Each ban names its wrapper: `get_db` or `session_scope()`, `log`, `get_model()` and
 `@celery_task(...)`. A new wrapper of a library gets a `banned-api` entry in `pyproject.toml`.
 Read [gates](../../references/gates.md) before you add or change a gate.
@@ -80,7 +80,7 @@ names and suffixes in `log.*` and `bind_context` calls. Structlog writes JSON ou
 ## Probes
 
 `/up` is the liveness probe: it makes no database call. `/ready` is the readiness probe: it runs
-`SELECT 1` and answers 503 without the database. Point a restart check at `/up` only, so that a
+`SELECT 1` and returns 503 on error or timeout. Point a restart check at `/up` only, so that a
 database outage does not restart each process. Both probes skip the log and the rate limit.
 
 ## Time

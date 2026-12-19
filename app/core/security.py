@@ -11,8 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.config import api_config
 from app.core.db import QueryStats, query_stats
+from app.core.dependencies import api_config
 from app.core.exceptions import APIException, error_response
 from app.core.logger import bind_context, clear_context, log
 
@@ -107,8 +107,7 @@ class LoggingMiddleware:
                 route=_route_template(scope),
                 status_code=status_code,
                 duration_ms=round(duration * 1000, 1),
-                db_queries=stats.count,
-                db_ms=round(stats.seconds * 1000, 2),
+                **stats.fields(),
             )
             clear_context()
 

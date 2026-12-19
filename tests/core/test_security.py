@@ -14,8 +14,8 @@ from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 
 from app.core import security
-from app.core.config import api_config
-from app.core.db import AsyncDb, engine
+from app.core.db import engine
+from app.core.dependencies import AsyncDb, api_config
 from app.core.exceptions import setup_exception_handlers
 from app.core.security import (
     MAX_REQUEST_SIZE,
@@ -183,7 +183,8 @@ class TestLoggingMiddleware:
         finally:
             await engine.dispose()
         assert {entry["request_id"]: entry["db_queries"] for entry in logs} == {"first": 1, "second": 3}
-        assert all(entry["db_ms"] >= 0 for entry in logs)
+        assert all(entry["db_ms"] >= entry["db_slowest_query_ms"] > 0 for entry in logs)
+        assert all(entry["db_pool_wait_ms"] > 0 for entry in logs)
 
     @pytest.mark.parametrize("path", ["/up", "/ready"])
     async def test_probe_is_not_logged(self, path: str):

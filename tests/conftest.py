@@ -9,6 +9,15 @@ os.environ["DATABASE_URL"] = (
     f"postgresql+psycopg://app_test:app_test@localhost:{os.environ.get('POSTGRES_TEST_PORT', '5433')}/app_test"
 )
 os.environ["ENVIRONMENT"] = "development"
+os.environ.update(
+    POOL_SIZE="5",
+    POOL_MAX_OVERFLOW="2",
+    STATEMENT_TIMEOUT_MS="15000",
+    LOCK_TIMEOUT_MS="2000",
+    WORKER_STATEMENT_TIMEOUT_MS="60000",
+    WORKER_LOCK_TIMEOUT_MS="5000",
+    IDLE_IN_TRANSACTION_TIMEOUT="60",
+)
 # os.environ["SENTRY_DSN"] = ""
 os.environ["CORS_ORIGINS"] = '["http://localhost:3000"]'
 os.environ["RATE_LIMIT_PER_MINUTE"] = "0"  # tests/core/test_security.py enables it per test

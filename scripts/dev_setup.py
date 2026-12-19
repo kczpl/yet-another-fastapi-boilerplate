@@ -112,7 +112,7 @@ def other_slots(root: Path) -> tuple[Path, dict[Path, int]]:
     return all_checkouts[0], {checkout: slot_of(checkout) for checkout in assigned}
 
 
-def setup(root: Path, is_free: Callable[[int], bool] = port_is_free) -> str:
+def setup(root: Path, is_free: Callable[[int], bool] = port_is_free, *, reassign: bool = False) -> str:
     env_path = root / ".env"
     if not env_path.exists():
         env_path.write_text((root / ".env.example").read_text())
@@ -121,7 +121,9 @@ def setup(root: Path, is_free: Callable[[int], bool] = port_is_free) -> str:
         env = read_env(env_path)
         slot = slot_of(root)
         # Only a new assignment checks the ports: the containers of this checkout hold its own.
-        if "SLOT" not in env or not keeps_slot(root, slot, others, main):
+        if reassign:
+            slot = choose_slot({slot, *others.values()}, is_free)
+        elif "SLOT" not in env or not keeps_slot(root, slot, others, main):
             slot = choose_slot(set(others.values()), is_free)
         write_env(env_path, slot_values(env, main, slot))
     ports = ", ".join(f"{name}={port}" for name, port in slot_ports(slot).items())
@@ -138,14 +140,16 @@ def check(root: Path) -> str | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Give this checkout its own Compose slot.")
-    parser.add_argument("--check", action="store_true", help="fail when another checkout uses the same slot")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reassign", action="store_true")
+    mode.add_argument("--check", action="store_true", help="fail when another checkout uses the same slot")
     args = parser.parse_args()
     if args.check:
         problem = check(ROOT)
         if problem:
             sys.stderr.write(f"{problem}\n")
         return 1 if problem else 0
-    sys.stdout.write(f"{setup(ROOT)}\n")
+    sys.stdout.write(f"{setup(ROOT, reassign=args.reassign)}\n")
     return 0
 
 

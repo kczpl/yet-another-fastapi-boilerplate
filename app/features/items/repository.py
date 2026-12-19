@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime
 from typing import TypedDict, Unpack
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.items.models import Item
@@ -48,6 +49,13 @@ async def list_items_with_count(
     stmt = select(Item).order_by(Item.created_at.desc(), Item.id.desc()).limit(limit).offset(offset)
     items = await db.scalars(stmt)
     return list(items), total
+
+
+async def list_items_after(db: AsyncSession, *, position: tuple[datetime, uuid.UUID] | None, limit: int) -> list[Item]:
+    stmt = select(Item).order_by(Item.created_at.desc(), Item.id.desc()).limit(limit)
+    if position is not None:
+        stmt = stmt.where(tuple_(Item.created_at, Item.id) < position)
+    return list(await db.scalars(stmt))
 
 
 async def count_items(db: AsyncSession) -> int:

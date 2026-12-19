@@ -21,13 +21,16 @@ choice.
 | Gate | Checks | Exceptions |
 |---|---|---|
 | Ruff TID251 (`banned-api` in `pyproject.toml`) | Each wrapped API stays behind its wrapper: `SessionLocal`, the loggers, the Bedrock model and provider, the Celery task decorator. | `per-file-ignores` of the wrapper module, `tests/` and `scripts/` |
+| Ruff ASYNC210, ASYNC251 | Reject direct blocking HTTP calls and `time.sleep` in async code, even under `noqa`. | none |
+| `tests/architecture/test_async_io.py` | Reject common sync HTTP client constructors in async code and `asyncio.run()` in the app. | Worker runner for event loop ownership |
+| `tests/architecture/test_task_limits.py` | Check both task deadlines and the visibility timeout. | Only with workers installed |
 | Ruff TID252 | No relative imports, so the import direction test sees each import. | none |
 | `tests/architecture/test_import_direction.py` | Shared layers and infrastructure tests import no features. Routes call services. HTTP imports stay out of services, agents, repositories and models. | Resource dependencies can load from repositories. |
 | `tests/architecture/test_transaction_ownership.py` | Repositories never begin, commit or roll back the caller's transaction. | none |
 | `tests/architecture/test_enqueue_convention.py` | Only the async `enqueue_*` helpers publish tasks. Workers import no feature at module level. | none |
 | `tests/architecture/test_log_fields.py` | Reject common sensitive field names and suffixes in `log.*` and `bind_context` calls. | none |
 | `tests/architecture/test_model_conventions.py` | Model registry, schema, UUID type and defaults, timestamps, status checks, FK indexes and delete actions. | Composite and foreign primary keys need no generators. |
-| `tests/architecture/test_route_inventory.py` | Each route authenticates or has its reason in `PUBLIC_ROUTES`. | `PUBLIC_ROUTES` |
+| `tests/architecture/test_route_inventory.py` | Routes authenticate or state a public reason. Input models reject unknown fields. | `PUBLIC_ROUTES` |
 | `tests/core/test_error_registry.py` | Each raised error key is in `ERRORS`. | none |
 | `tests/migrations/test_heads.py` | The migration history has one head. | none |
 | complexipy (`just complexity`) | Cognitive complexity 10 per function. | none |

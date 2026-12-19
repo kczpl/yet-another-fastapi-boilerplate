@@ -60,7 +60,8 @@ Patch third-party APIs and Celery publishing. `mock_celery` prevents task `.dela
 patch the async model wrapper. `tests/conftest.py` sets `ALLOW_MODEL_REQUESTS = False`, so a
 real model request fails. Never call live models in CI. Workers and AI must remain
 optional: CI runs core, workers and AI separately, including runtime image imports.
-Routing tests use a real Kombu memory transport and an explicit producer; they require no Redis.
+Routing tests use Kombu in memory. The prefork integration test starts disposable Redis 8 in
+Docker and runs two jobs in the same child. Keep it separate from the local application broker.
 
 `tests/transaction_guard.py` fails a test when application code queues a task while an
 `AppSession` holds uncommitted writes of application code. Setup writes (factories, test code,

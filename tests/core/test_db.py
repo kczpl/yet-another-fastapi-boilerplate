@@ -2,7 +2,7 @@ from contextlib import nullcontext
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core import db
@@ -27,6 +27,8 @@ async def test_app_engine_ends_idle_transactions():
     try:
         async with engine.connect() as connection:
             assert await connection.scalar(text("SHOW idle_in_transaction_session_timeout")) == "1min"
+            assert await connection.scalar(text("SHOW statement_timeout")) == "15s"
+            assert await connection.scalar(text("SHOW lock_timeout")) == "2s"
     finally:
         # No pooled connection may outlive the test event loop.
         await engine.dispose()
@@ -233,3 +235,16 @@ async def test_on_commit_without_the_app_session_is_refused(engine: AsyncEngine)
         await plain.commit()
 
     assert record.calls == []
+
+
+async def test_failed_sql_is_included_in_request_timings():
+    stats = db.QueryStats()
+    try:
+        async with engine.connect() as connection, connection.begin():
+            with db.query_stats.set(stats), pytest.raises(DBAPIError):
+                await connection.execute(text("SELECT 1 / 0"))
+            await connection.rollback()
+        assert stats.count == 1
+        assert stats.seconds == stats.slowest > 0
+    finally:
+        await engine.dispose()

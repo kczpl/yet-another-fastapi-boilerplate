@@ -86,6 +86,18 @@ def test_new_checkout_skips_a_slot_whose_ports_another_project_holds(tmp_path: P
     assert again.startswith("Slot 1:")
 
 
+def test_reassign_skips_current_and_busy_ports_and_keeps_settings(tmp_path: Path):
+    main = _main_checkout(tmp_path)
+    dev_setup.setup(main, is_free=lambda port: True)
+    with (main / ".env").open("a") as out:
+        out.write("LOG_LEVEL=DEBUG\n")
+    moved = dev_setup.setup(main, is_free=lambda port: port != 5443, reassign=True)
+    env = dev_setup.read_env(main / ".env")
+    assert moved.startswith("Slot 2:")
+    assert env["DATABASE_URL"].endswith("localhost:5452/app")
+    assert env["LOG_LEVEL"] == "DEBUG"
+
+
 def test_worktree_with_a_copied_env_moves_to_a_new_slot(tmp_path: Path):
     main = _main_checkout(tmp_path)
     feature = tmp_path / "feature"

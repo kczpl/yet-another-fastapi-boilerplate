@@ -1,10 +1,14 @@
 from importlib.util import find_spec
+from uuid import uuid7
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.responses import ErrorResponse, ValidationResponse
+from app.main import api
+from app.utils.time import utc_now
 from tests.factories.item import ItemFactory
 
 
@@ -149,3 +153,68 @@ class TestItemRoutes:
             "total_count": 1,
             "total_pages": 1,
         }
+
+
+async def test_bad_patch_rejects_unknown_fields_before_sql(client: AsyncClient, db_session: AsyncSession):
+    statements = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    connection = (await db_session.connection()).sync_connection
+    assert connection is not None
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        typo = await client.patch(f"/api/v1/items/{uuid7()}", json={"descripton": "wrong"})
+        blank = await client.patch(f"/api/v1/items/{uuid7()}", json={"name": " "})
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert statements == []
+    assert typo.status_code == blank.status_code == 422
+    assert typo.json()["data"]["details"][0]["type"] == "extra_forbidden"
+    assert (await client.post("/api/v1/items", json={"name": "a", "foo": 2})).status_code == 422
+    assert (await client.get("/api/v1/items?page_sze=2")).status_code == 422
+
+
+async def test_openapi_documents_real_error_envelopes(client: AsyncClient):
+    path = "/api/v1/items/{item_id}"
+    url = path.format(item_id=uuid7())
+    errors = api.openapi()["paths"][path]["patch"]["responses"]
+    for status, body, model in [(422, {"name": ""}, ValidationResponse), (404, {"name": "X"}, ErrorResponse)]:
+        response = await client.patch(url, json=body)
+        assert response.status_code == status
+        assert model.model_validate(response.json()).model_dump() == response.json()
+        schema = errors[str(status)]["content"]["application/json"]["schema"]
+        assert schema == {"$ref": f"#/components/schemas/{model.__name__}"}
+
+
+async def test_cursor_order_and_end_with_equal_timestamps(client: AsyncClient):
+    stamp = utc_now()
+    ids = [(await ItemFactory.create(created_at=stamp)).id for _ in range(4)]
+    path = "/api/v1/items/cursor"
+    first = (await client.get(path, params={"page_size": 2})).json()["data"]
+    assert first["has_more"]
+    assert first["next_cursor"]
+    await ItemFactory.create()
+    second = (await client.get(path, params={"page_size": 2, "after": first["next_cursor"]})).json()["data"]
+    assert not second["has_more"]
+    assert second["next_cursor"] is None
+    assert [row["id"] for row in first["items"] + second["items"]] == sorted(map(str, ids), reverse=True)
+
+
+async def test_cursor_empty_and_invalid_input(client: AsyncClient):
+    path = "/api/v1/items/cursor"
+    assert (await client.get(path)).json()["data"] == {"items": [], "has_more": False, "next_cursor": None}
+    for after in ["", "invalid", "2026-01-02T00:00:00.000000Z_bad", "a" * 100]:
+        assert (await client.get(path, params={"after": after})).status_code == 422
+
+
+@pytest.mark.skipif(find_spec("pydantic_ai") is None, reason="requires the ai extra")
+async def test_broker_failure_does_not_report_acceptance(client: AsyncClient, mock_celery):
+    from kombu.exceptions import OperationalError
+
+    mock_celery.side_effect = OperationalError("private-value")
+    item = await ItemFactory.create()
+    response = await client.post(f"/api/v1/items/{item.id}/summarize")
+    assert response.status_code == 503
+    assert response.json() == {"error": "api.general.publish_unavailable", "data": {}}

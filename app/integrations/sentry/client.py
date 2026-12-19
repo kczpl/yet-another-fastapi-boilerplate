@@ -5,12 +5,10 @@
 
 # import sentry_sdk
 # from sentry_sdk.integrations import Integration
-# from sentry_sdk.integrations.fastapi import FastApiIntegration
 # from sentry_sdk.integrations.logging import LoggingIntegration
 # from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-# from sentry_sdk.integrations.starlette import StarletteIntegration
 
-# from app.core.config import api_config
+# from app.core.config import settings
 
 # # Substring match against lowercased keys — covers headers, cookies, body fields,
 # # and local variable names captured in stack frames.
@@ -52,16 +50,19 @@
 
 
 # def init_sentry() -> None:
-#     if not (api_config.is_production or api_config.is_staging):
+#     if not (settings.is_production or settings.is_staging):
 #         return
-#     if not api_config.SENTRY_DSN:
+#     if not settings.SENTRY_DSN:
 #         return
 
-#     production = api_config.is_production
+#     from sentry_sdk.integrations.fastapi import FastApiIntegration
+#     from sentry_sdk.integrations.starlette import StarletteIntegration
+
+#     production = settings.is_production
 #     sentry_sdk.init(
-#         dsn=api_config.SENTRY_DSN,
-#         environment=api_config.ENVIRONMENT,
-#         release=api_config.SENTRY_RELEASE or f"backend@{api_config.VERSION}",
+#         dsn=settings.SENTRY_DSN,
+#         environment=settings.ENVIRONMENT,
+#         release=settings.SENTRY_RELEASE or f"backend@{settings.VERSION}",
 #         traces_sample_rate=0.1 if production else 0.05,
 #         profiles_sample_rate=0.1 if production else 0.05,
 #         attach_stacktrace=True,

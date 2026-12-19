@@ -10,6 +10,11 @@ setup:
   uv sync --locked --all-extras
   uv run --no-sync python scripts/dev_setup.py
 
+# Move a stopped checkout to a free slot. Keep the old Compose volumes.
+reassign-ports:
+  @running=$(docker compose --profile '*' ps -q) && if [ -n "$running" ]; then echo "Stop this checkout with just down first." >&2; exit 1; fi
+  uv run --no-sync python scripts/dev_setup.py --reassign
+
 # Build and start the core stack (api + migrations + postgres) in the background and wait until it is healthy.
 # Give services to start only those. COMPOSE_PROFILES=workers also starts redis, workers and cron.
 up *services:
@@ -32,6 +37,23 @@ metrics $lines="1000":
   set -euo pipefail
   docker compose logs --no-log-prefix --no-color --tail="$lines" api | uv run --no-sync python -m scripts.metrics
 
+# Group worker attempts and broker timings by task and queue.
+worker-metrics $lines="1000":
+  @just _events workers "$lines"
+
+# Show a request or task across the API, workers and beat.
+trace $identifier $lines="1000":
+  @just _events trace "$lines" "$identifier"
+
+# Group HTTP, worker and publication failures by frequency.
+errors $lines="1000":
+  @just _events errors "$lines"
+
+_events $mode $lines $identifier="":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  docker compose --profile workers logs --no-log-prefix --no-color --tail="$lines" api workers cron | uv run --no-sync python -m scripts.metrics "$mode" -- "$identifier"
+
 # Show the state of the containers.
 ps:
   docker compose ps
@@ -52,7 +74,7 @@ app:
 
 # Run Celery workers (all queues)
 workers:
-  uv run --no-sync celery -A app.workers.celery:celery worker --loglevel=info -Q default,heavy
+  uv run --no-sync celery -A app.workers.celery:celery worker --loglevel=info -Q "${WORKER_QUEUES:-default,heavy}"
 
 # Run the Celery beat scheduler
 cron:
@@ -85,7 +107,7 @@ test *flags="":
 # Project gates without a database, in about 2 s: the wrapper bans and the guard tests.
 # No noqa comment and no nested ruff config switches the bans off. Run it after each edit.
 gates:
-  uv run --no-sync ruff check --config pyproject.toml --select TID251,TID252 --ignore-noqa --no-cache --quiet
+  uv run --no-sync ruff check --config pyproject.toml --select TID251,TID252,ASYNC210,ASYNC251 --ignore-noqa --no-cache --quiet
   uv run --no-sync pytest tests/architecture tests/core/test_error_registry.py tests/migrations/test_heads.py -q
 
 ci: lint gates types complexity test

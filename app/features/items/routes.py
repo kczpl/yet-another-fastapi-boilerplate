@@ -1,15 +1,17 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
-from app.core.db import AsyncDb
-from app.core.pagination import Pagination
+from app.core.dependencies import AsyncDb
+from app.core.exceptions import raise_not_found
+from app.core.pagination import CursorPagination, Pagination, encode_cursor
 from app.core.responses import MESSAGES, APIResponse
 from app.features.items.dependencies import LockedItem, ValidItem
-from app.features.items.schemas import ItemCreate, ItemListResponse, ItemResponse, ItemUpdate
+from app.features.items.schemas import ItemCreate, ItemCursorResponse, ItemListResponse, ItemResponse, ItemUpdate
 from app.features.items.services.create import CreateItemService
 from app.features.items.services.delete import DeleteItemService
-from app.features.items.services.list import ListItemsService
+from app.features.items.services.list import ListItemsService, ScrollItemsService
 from app.features.items.services.update import UpdateItemService
 
 # No prefix on the router — use full paths in every decorator (keeps REST paths
@@ -31,6 +33,13 @@ async def list_items(
     return {"data": await ListItemsService(db).call(page=pagination.page, page_size=pagination.page_size)}
 
 
+@router.get("/items/cursor", response_model=APIResponse[ItemCursorResponse])
+async def scroll_items(db: AsyncDb, pagination: Annotated[CursorPagination, Query()]) -> dict:
+    items, has_more = await ScrollItemsService(db).call(position=pagination.position, page_size=pagination.page_size)
+    cursor = encode_cursor(items[-1].created_at, items[-1].id) if has_more else None
+    return {"data": {"items": items, "has_more": has_more, "next_cursor": cursor}}
+
+
 @router.get("/items/{item_id}", response_model=APIResponse[ItemResponse])
 async def get_item(item: ValidItem) -> dict:
     # valid_item_id (dependency) already loaded the item or raised 404.
@@ -38,9 +47,12 @@ async def get_item(item: ValidItem) -> dict:
 
 
 @router.patch("/items/{item_id}", response_model=APIResponse[ItemResponse])
-async def update_item(item: LockedItem, body: ItemUpdate, db: AsyncDb) -> dict:
+async def update_item(item_id: UUID, body: ItemUpdate, db: AsyncDb) -> dict:
     # model_dump() leaves out the MISSING fields, so only the sent fields change.
-    return {"data": await UpdateItemService(db).call(item, **body.model_dump())}
+    item = await UpdateItemService(db).call(item_id, **body.model_dump())
+    if item is None:
+        raise_not_found("item_not_found")
+    return {"data": item}
 
 
 @router.delete("/items/{item_id}", response_model=APIResponse[None])

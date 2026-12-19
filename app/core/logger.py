@@ -6,7 +6,7 @@ import structlog
 from structlog.dev import ConsoleRenderer
 from structlog.typing import ExcInfo
 
-from app.core.config import api_config
+from app.core.config import settings
 
 
 def _traceback(exc_info: ExcInfo) -> str:
@@ -25,9 +25,9 @@ def _safe_task_log(_logger, _name, event_dict):
 
 def setup_logging(log_level: str | None = None, colors: bool | None = None, app: str = "api") -> None:
     if log_level is None:
-        log_level = api_config.LOG_LEVEL
+        log_level = settings.LOG_LEVEL
     if colors is None:
-        colors = api_config.is_development and sys.stderr.isatty()
+        colors = settings.is_development and sys.stderr.isatty()
 
     def _add_app(_logger, _name, event_dict):
         event_dict.setdefault("app", app)

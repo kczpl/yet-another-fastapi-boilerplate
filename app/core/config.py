@@ -42,7 +42,9 @@ class DatabaseConfig(Config):
     # Conservative defaults per process. Tune for the database connection budget.
     POOL_SIZE: int = 5
     POOL_MAX_OVERFLOW: int = 2
-    POOL_TIMEOUT: int = 30
+    POOL_TIMEOUT: int = Field(default=30, ge=0)
+    STATEMENT_TIMEOUT_MS: int = Field(default=15_000, ge=0)
+    LOCK_TIMEOUT_MS: int = Field(default=2_000, ge=0)
     POOL_RECYCLE: int = 1800
     # PostgreSQL ends a session that idles in a transaction longer than this (seconds).
     # 0 disables it. PgBouncer rejects the startup option; set the timeout on the role there.
@@ -69,6 +71,7 @@ class AIConfig(Config):
 
 class ApiConfig(Config):
     SHOW_DOCS: bool | None = None
+    READY_TIMEOUT: float = Field(default=1, gt=0)
     CORS_ORIGINS: list[str] = []
     # Per client IP and API process; 0 disables the limit. Strict or shared limits belong at the edge.
     RATE_LIMIT_PER_MINUTE: int = Field(default=1000, ge=0)
@@ -84,6 +87,9 @@ class ApiConfig(Config):
 
 class CeleryConfig(Config):
     REDIS_URL: str = "redis://localhost:6379/0"
+    WORKER_STATEMENT_TIMEOUT_MS: int = Field(default=60_000, ge=0)
+    WORKER_LOCK_TIMEOUT_MS: int = Field(default=5_000, ge=0)
+    PUBLISH_MAX_IN_FLIGHT: int = Field(default=12, gt=0)
     TASK_TIME_LIMIT: int = Field(default=600, ge=2)
     BROKER_VISIBILITY_TIMEOUT: int = Field(default=3600, gt=0)
     # One task at a time per worker process — scale out by running more worker
@@ -102,7 +108,5 @@ class CeleryConfig(Config):
 # global config instances #
 ################################################################################
 
-api_config = ApiConfig()
-celery_config = CeleryConfig()
+settings = Config()
 database_config = DatabaseConfig()
-ai_config = AIConfig()

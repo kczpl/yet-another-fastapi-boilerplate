@@ -22,11 +22,28 @@ renames.
 | Path | Checks | Use |
 |---|---|---|
 | `/up` | The process answers. No database call. | Liveness: restart the container on failure. |
-| `/ready` | `SELECT 1` on the database. 503 when it fails. | Readiness: send no requests on failure. |
+| `/ready` | `SELECT 1` on the database. 503 on failure or timeout. | Readiness: send no requests on failure. |
 
 Do not use `/ready` for a restart check: a database outage then restarts each process. Both
 probes skip the request log and the rate limit. A failed readiness check logs
-`readiness_check_failed`.
+`readiness_check_failed`. The probe has a `READY_TIMEOUT` budget of one second by default,
+including connection checkout. Set the load balancer timeout above this budget.
+
+## Database budgets
+
+The application sets timeouts when it opens a PostgreSQL connection. A zero value omits the
+corresponding option. For a pooler that rejects startup options, set all these values to
+zero and set limits on the database role. Alembic uses its own migration connection.
+
+| Operation | API | Worker |
+|---|---|---|
+| SQL statement | `STATEMENT_TIMEOUT_MS=15000` | `WORKER_STATEMENT_TIMEOUT_MS=60000` |
+| Lock acquisition | `LOCK_TIMEOUT_MS=2000` | `WORKER_LOCK_TIMEOUT_MS=5000` |
+| Idle transaction | `IDLE_IN_TRANSACTION_TIMEOUT=60` seconds | Same |
+
+Keep lock timeouts shorter than statement timeouts. Review the defaults against expected
+queries. `AsyncDb` returns its connection before ASGI sends the body. A streaming generator
+that reads the database needs its own session for the duration of the read.
 
 ## Request logs and metrics
 
@@ -38,18 +55,36 @@ in containers and when redirected. A development terminal gets human-readable ou
 |---|---|
 | `method`, `route`, `status_code` | Group on the matched route template. Unmatched paths and early rejections use `unmatched`. |
 | `duration_ms` | Wall time through the ASGI app, including response streaming and background work. |
-| `db_queries`, `db_ms` | SQL executions started and cumulative time in successful cursor calls on the app engine. Pool waits and commits are outside this time. |
+| `db_queries`, `db_ms` | SQL executions started and cumulative cursor time, including failed queries. Pool acquisition and commits are separate. |
+| `db_pool_wait_ms` | Total connection checkout time, including pool wait, connection setup and pre-ping. |
+| `db_slowest_query_ms` | Longest single cursor execution. |
 | `error_key`, `error_type` | The application key on error responses and the exception class on unexpected failures. |
 | `request_id` | The response's `X-Request-ID`. The API accepts 1–64 ASCII letters, digits, dots, underscores or hyphens and generates UUIDv7 otherwise. |
 
 Use an opaque request ID. A client can reuse it. Keep IDs out of metric labels. Follow
 `celery_task_enqueued` to `celery_task_completed` or `celery_task_failed` by `request_id` and
-`task_id`. Task duration excludes queue wait. For a server error, `unhandled_exception`
+`task_id`. Each attempt logs `celery_task_started` and then completion, retry or failure if the process
+survives. Task duration excludes queue wait. For a server error, `unhandled_exception`
 includes the exception class and stack locations. Exception messages may contain user data.
 
 `just metrics` reads a bounded sample of Compose logs. For saved JSON lines run
 `uv run --no-sync python -m scripts.metrics < api.jsonl`. Percentiles use the nearest rank.
 For retention and alerts, aggregate the JSON from every replica in the deployment's log system.
+
+`just trace <id>` matches exact request or task IDs across API, worker and beat JSON logs.
+`just errors` counts HTTP errors, readiness failures, failed tasks and failed or rejected
+publishes separately. One incident can affect multiple counts. `just worker-metrics` groups
+by queue and task. Percentiles use only events with the measurement. Missing values are null.
+
+- `publish_ms` measures the producer call, including broker retries, once a publisher thread runs.
+- `queue_wait_ms` measures wall time from the pre-publish signal to task start. It includes
+  broker transit, any countdown and worker scheduling. Keep producer and consumer clocks in sync.
+- `retry_count` starts at zero. `celery_task_retry` marks a retry, with one timing sample per attempt.
+- Tasks report the same four DB fields as HTTP requests. `just metrics` and `just worker-metrics`
+  include p95 checkout time and the maximum single query time.
+
+For saved logs, run `uv run --no-sync python -m scripts.metrics workers < logs.jsonl`.
+Replace `workers` with `errors`, `http` or `trace demo-42` as needed.
 
 ## Shutdown
 

@@ -22,6 +22,10 @@ exists. Run it again after a pull that changes the dependencies or `.env.example
 `just up` and `just test` stop when another checkout uses the same slot. Run `just setup`,
 then the command again.
 
+If another project takes a port after setup, use `just down`, then `just reassign-ports`.
+The command skips the current slot, busy ports and other worktrees. It preserves the previous
+volumes under the old Compose project name. Use `just urls` to see the new addresses.
+
 ## Run the stack
 
 | Command | Result |
@@ -55,8 +59,8 @@ In development, `/docs` shows each route. `PUBLIC_ROUTES` in
 ## Trace a failure
 
 1. Read the response's `X-Request-ID` or take `slowest_request_id` from `just metrics`.
-2. Run `docker compose --profile workers logs --tail=1000 api workers | grep -F -- "$request_id"`
-   with that ID. Match `task_id` when one request queues several tasks.
+2. Run `just trace <id>` with the request ID. Use the task ID to isolate one job.
+   Use `just errors` to group failures and `just worker-metrics` to see queue and publish times.
 3. Check `error_key` and the stack locations. Compare `db_queries` and `db_ms` with
    `duration_ms` for the same route. A large query count can indicate an N+1 query.
 

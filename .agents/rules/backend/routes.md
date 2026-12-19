@@ -15,6 +15,11 @@ Routes live beside their feature. Use explicit full paths without trailing slash
 Use async routes. Never call blocking code directly in them. A route enqueues work through a
 service that commits and then awaits an async `enqueue_*` helper (`RequestSummaryService`).
 
+Use `RequestSchema` from `app/core/requests.py` for body and query models. The route inventory
+gate rejects models that ignore unknown fields. Validate input before you lock a row.
+`AsyncDb` in `app/core/dependencies.py` uses function scope. Load all data before returning.
+Keep the error models in `app/core/responses.py` in sync with exception handlers and OpenAPI.
+
 Pydantic validates request shape. A PATCH schema types each field as `T | MISSING = MISSING`
 (`from pydantic import MISSING`). `model_dump()` leaves out the fields that the request does not
 send. Add `| None` only to a field that the client can clear.
@@ -31,7 +36,8 @@ use `from_attributes=True` for ORM entities. Load required relationships before 
 Routes take `Annotated[Pagination, Query()]`, a FastAPI query parameter model.
 Pagination defaults: page=1, page_size=10, max page_size=100. Return items, page, page_size,
 total_count, total_pages. Preserve totals on empty out-of-range pages. Use a deterministic order
-with a unique tie-breaker. A count query is clearer than a window count that disappears on empty pages.
+with a unique tie-breaker. For deep lists use `CursorPagination`, a composite index and one
+extra row to compute `has_more`. Return `next_cursor` only when there is another page. A count query is clearer than a window count that disappears on empty pages.
 
 `tests/architecture/test_route_inventory.py` lists each route without authentication, with the
 reason. A new route gets an auth dependency (add it to `AUTH_DEPENDENCIES`) or an entry there.

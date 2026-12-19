@@ -7,8 +7,10 @@ from pydantic_ai.models.bedrock import BedrockConverseModel, BedrockModelSetting
 from pydantic_ai.providers.bedrock import BedrockProvider
 from pydantic_ai.usage import RunUsage
 
-from app.core.config import ai_config
+from app.core.config import AIConfig
 from app.core.logger import log
+
+ai_config = AIConfig()
 
 # General pydantic-ai / Bedrock configuration shared by every agent. Individual
 # agents live next to the feature that uses them (e.g. app/features/items/agents/).

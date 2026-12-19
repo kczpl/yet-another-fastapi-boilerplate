@@ -1,5 +1,7 @@
 import math
+from datetime import datetime
 from typing import TypedDict
+from uuid import UUID
 
 from app.features.items import repository
 from app.features.items.models import Item
@@ -28,3 +30,9 @@ class ListItemsService(Service):
             "total_count": total_count,
             "total_pages": math.ceil(total_count / page_size),
         }
+
+
+class ScrollItemsService(Service):
+    async def call(self, *, position: tuple[datetime, UUID] | None, page_size: int) -> tuple[list[Item], bool]:
+        rows = await repository.list_items_after(self.db, position=position, limit=page_size + 1)
+        return rows[:page_size], len(rows) > page_size

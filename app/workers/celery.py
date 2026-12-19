@@ -1,13 +1,15 @@
 import sys
+from time import time_ns
 from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import before_task_publish, task_postrun, task_prerun
 from celery.signals import setup_logging as celery_setup_logging
-from celery.signals import task_postrun, task_prerun
 from kombu import Queue
 
-from app.core.config import celery_config
+from app.core.config import CeleryConfig
+from app.core.db import QueryStats, query_stats
 from app.core.logger import bind_context, clear_context, setup_logging
 
 # from app.integrations.sentry.client import init_sentry
@@ -23,6 +25,13 @@ def _configure_logging(**kwargs):
 # init_sentry()
 
 
+@before_task_publish.connect
+def _stamp_publish(headers=None, **_):
+    # Beat and retries also pass here. A retry must get its own timestamp.
+    if headers is not None:
+        headers["published_ns"] = time_ns()
+
+
 # Clears structlog contextvars between tasks on the same worker and binds task metadata.
 @task_prerun.connect
 def _bind_task_context(task_id: str | None = None, task: Any = None, **_):
@@ -33,14 +42,22 @@ def _bind_task_context(task_id: str | None = None, task: Any = None, **_):
         "queue": (task.request.delivery_info or {}).get("routing_key"),
         "request_id": (task.request.headers or {}).get("request_id"),
     }
-    bind_context(**{key: value for key, value in context.items() if value})
+    published = (task.request.headers or {}).get("published_ns")
+    if isinstance(published, int):
+        context["queue_wait_ms"] = round(max(0, time_ns() - published) / 1_000_000, 1)
+    task.request.stats_token = query_stats.set(QueryStats())
+    bind_context(
+        retry_count=task.request.retries, **{key: value for key, value in context.items() if value is not None}
+    )
 
 
 @task_postrun.connect
-def _clear_task_context(**_):
+def _clear_task_context(task, **_):
+    query_stats.reset(task.request.stats_token)
     clear_context()
 
 
+celery_config = CeleryConfig()
 celery = Celery(
     "app",
     broker=celery_config.REDIS_URL,
@@ -89,11 +106,6 @@ celery.conf.update(
     broker_pool_limit=3,
     beat_sync_every=1,
     beat_schedule={
-        # Use crontab for compatibility with the optional Sentry Crons integration.
-        "example-cleanup": {
-            "task": "tasks.example_cleanup",
-            "schedule": crontab(hour=3, minute=0),  # 3 AM UTC daily
-        },
         # Each heartbeat checks one worker queue.
         "heartbeat-default": {"task": "tasks.heartbeat_default", "schedule": crontab(minute="*/5")},
         "heartbeat-heavy": {"task": "tasks.heartbeat_heavy", "schedule": crontab(minute="*/5")},

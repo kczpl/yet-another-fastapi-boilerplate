@@ -67,12 +67,13 @@ gate: read [gates](.agents/references/gates.md).
   the checkout its own ports. Never assume port 8000; read `just urls`.
 - `just up` starts the stack in the background and waits until it is healthy. `just logs api`
   prints recent logs and stops. `just seed` loads demo data. `just down` stops the stack.
-- `just metrics` groups recent HTTP and SQL timings by route. Trace a response by its
-  `X-Request-ID` in the API and worker logs.
+- `just metrics` shows HTTP and SQL timings. Use `just worker-metrics`, `just errors` and
+  `just trace <id>` to follow an `X-Request-ID` or task ID across services.
+- For a port conflict, stop this checkout and run `just reassign-ports`. Read `just urls`.
 - `uv sync --locked` installs only the core. `just app`, `just workers` and `just cron` run the
   installed environment on the host without a resync.
 - `just ruff` formats and fixes. `just ci` runs `lint`, `gates`, `types`, `complexity` and `test`.
-- `just test` starts PostgreSQL 18 in Docker. Tests apply the migrations and never mock the DB.
+- `just test` starts PostgreSQL 18 in Docker. Worker tests also start disposable Redis. Tests apply migrations and use a real DB.
 - `just makemigration "description"` and `just migrate` use the settings from env and `.env`.
 - `just agents-check` checks the agent guidance only. `just test` also runs it.
 

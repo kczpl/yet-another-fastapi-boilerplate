@@ -1,14 +1,16 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import api_v1_router
-from app.core.config import api_config
-from app.core.db import AsyncDb, engine
+from app.api import API_V1_PREFIX, api_v1_router
+from app.core.db import engine
+from app.core.dependencies import AsyncDb, api_config
 from app.core.exceptions import setup_exception_handlers
 from app.core.logger import log, setup_logging
+from app.core.responses import ERROR_RESPONSES
 from app.core.security import setup_security_middleware
 
 # from app.integrations.sentry.client import init_sentry
@@ -38,7 +40,6 @@ api = FastAPI(
 )
 
 setup_exception_handlers(api)
-api.include_router(api_v1_router)
 
 
 @api.get("/up", include_in_schema=False)
@@ -51,11 +52,14 @@ async def up() -> Response:
 async def ready(db: AsyncDb) -> Response:
     # Readiness probe: a load balancer sends no requests to a process without the database.
     try:
-        await db.execute(text("SELECT 1"))
-    except SQLAlchemyError as error:
+        async with asyncio.timeout(api_config.READY_TIMEOUT):
+            await db.execute(text("SELECT 1"))
+    except (TimeoutError, SQLAlchemyError) as error:
         log.warning("readiness_check_failed", error_type=type(error).__name__)
         return Response(content="Unavailable", status_code=503, media_type="text/plain")
     return Response(content="OK", media_type="text/plain")
 
 
+# Match the probes first. A prefix on the include also skips a second build of nested routes.
+api.include_router(api_v1_router, prefix=API_V1_PREFIX, responses=ERROR_RESPONSES)
 app = setup_security_middleware(api)

@@ -9,9 +9,10 @@ def test_explicit_empty_cors_is_respected():
 
 
 def test_explicit_pool_and_worker_settings_are_respected():
-    database = DatabaseConfig(DATABASE_URL="postgresql://unused", POOL_MAX_OVERFLOW=0)
+    database = DatabaseConfig(DATABASE_URL="postgresql://unused", POOL_MAX_OVERFLOW=0, POOL_TIMEOUT=0)
     worker = CeleryConfig(ENVIRONMENT="production", WORKER_MAX_TASKS_PER_CHILD=42)
     assert database.POOL_MAX_OVERFLOW == 0
+    assert database.POOL_TIMEOUT == 0
     assert worker.WORKER_MAX_TASKS_PER_CHILD == 42
 
 

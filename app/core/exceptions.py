@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.core.errors import ERRORS
+from app.core.errors import ERRORS, PublishUnavailableError
 from app.core.logger import bind_context, log
 
 
@@ -103,6 +103,10 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
     return error_response(422, "validation_error", {"details": details})
 
 
+async def handle_publish_error(request: Request, exc: Exception) -> JSONResponse:
+    return error_response(503, "publish_unavailable", {})
+
+
 async def handle_generic_exception(request: Request, exc: Exception) -> JSONResponse:
     bind_context(error_type=type(exc).__name__)
     log.error("unhandled_exception", exc_info=exc)
@@ -113,4 +117,5 @@ def setup_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(APIException, handle_api_exception)
     app.add_exception_handler(HTTPException, handle_http_exception)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
+    app.add_exception_handler(PublishUnavailableError, handle_publish_error)
     app.add_exception_handler(Exception, handle_generic_exception)

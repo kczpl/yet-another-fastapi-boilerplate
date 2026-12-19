@@ -6,14 +6,25 @@ Operating details of the optional Celery workers. The rules are in
 ## Time limits and the visibility timeout
 
 The Redis visibility timeout (`BROKER_VISIBILITY_TIMEOUT`, default 3600 s) must exceed every
-task's hard limit plus any ETA or countdown. Startup validates it against the global
-`TASK_TIME_LIMIT` (600 s) only. Check the limits in the task decorators yourself.
+task's hard limit plus any ETA or countdown. Startup checks the global `TASK_TIME_LIMIT`
+(600 s) and each task decorator checks both explicit limits. Budget any extra delay yourself.
 
 - After the loss of a whole worker, redelivery can wait until the visibility timeout ends.
   Avoid long ETA reservations in Redis.
 - Compose runs the workers directly, so they receive SIGTERM. `WORKER_STOP_GRACE_PERIOD`
   (default 11 minutes) must stay above the longest hard limit.
 - Restart the workers to load code changes (`docker compose restart workers`).
+
+## Publishers and queues
+
+The publisher has three threads. `PUBLISH_MAX_IN_FLIGHT` caps queued and running publishes per
+process (default 12). When full, it rejects new calls immediately. The API returns 503 for
+saturation or a broker connection error. A broker error can leave delivery uncertain. The DB
+commit stays. Retry only with an idempotent operation or an explicit recovery mechanism.
+
+The local worker consumes `default,heavy`. If latency matters, configure separate deployments
+with `WORKER_QUEUES=default` and `WORKER_QUEUES=heavy`. Keep one beat scheduler.
+Use `just worker-metrics` to compare execution and queue wait by task and queue.
 
 ## Redis persistence
 

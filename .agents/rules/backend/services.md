@@ -29,7 +29,7 @@ related behavior needs grouping. Do not extract every line into its own method.
   atomic, introduce an outbox; `on_commit()` cannot give that guarantee.
 
 `CreateItemService`, `ListItemsService` and `SummarizeItemService` demonstrate these boundaries.
-`UpdateItemService` clears the summary when the description changes. Load the item with
-`get_item_for_update` (`LockedItem` in HTTP) so a worker cannot write between the read and update.
+`UpdateItemService` takes the ID and locks the item with `get_item_for_update` after body
+validation. It clears the summary when the description changes.
 `SummarizeItemService` shows the slow call: it commits before the model call and writes the
 result only when the item did not change.

@@ -14,7 +14,7 @@ from app.workers.enqueue import enqueue_summarize_item
 from tests.factories.item import ItemFactory
 from tests.transaction_guard import ENQUEUE_BEFORE_COMMIT, Finding, TransactionGuard
 
-SUMMARY = TextSummary(title="Title", summary="A short summary.", keywords=["alpha"])
+SUMMARY = TextSummary(summary="A short summary.")
 
 
 class TestSummarizeItemService:
@@ -65,7 +65,7 @@ class TestSummarizeItemService:
         item = await ItemFactory.create(description="old text", summary=None)
 
         async def edit_during_call(text: str) -> TextSummary:
-            await UpdateItemService(db_session).call(item, description="new text")
+            await UpdateItemService(db_session).call(item.id, description="new text")
             return SUMMARY
 
         with patch("app.features.items.services.summarize.summarize_text", side_effect=edit_during_call):

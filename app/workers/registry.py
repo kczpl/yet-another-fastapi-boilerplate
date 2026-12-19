@@ -4,7 +4,7 @@ from uuid import UUID
 
 from app.core.logger import bind_context
 from app.workers.base import BaseTask
-from app.workers.celery import celery
+from app.workers.celery import celery, celery_config
 from app.workers.queues import QUEUE_DEFAULT, QUEUE_HEAVY
 from app.workers.runner import run_service
 
@@ -14,7 +14,10 @@ from app.workers.runner import run_service
 # service import here would close the features -> queue -> registry -> features cycle.
 
 
-def celery_task(**options: Any) -> Callable[[Callable[..., Any]], BaseTask]:
+def celery_task(*, soft_time_limit: int, time_limit: int, **options: Any) -> Callable[[Callable[..., Any]], BaseTask]:
+    if not 0 < soft_time_limit < time_limit < celery_config.BROKER_VISIBILITY_TIMEOUT:
+        raise ValueError(f"{options.get('name')}: require 0 < soft_time_limit < time_limit < BROKER_VISIBILITY_TIMEOUT")
+    options.update(soft_time_limit=soft_time_limit, time_limit=time_limit)
     # celery.task has no type hints. The cast gives each task the BaseTask type for enqueue.py.
     return cast(Callable[[Callable[..., Any]], BaseTask], celery.task(**options))
 
@@ -42,8 +45,7 @@ def summarize_item_task(item_id: str) -> dict:
     soft_time_limit=240,
 )
 def example_cleanup_task() -> dict:
-    # Idempotent cron — beat fires again next interval, so max_retries=0. Replace
-    # the service with your own periodic job (see .agents/rules/backend/background.md).
+    # This example has no schedule. Add an entry to beat_schedule when needed.
     from app.features.items.services.cleanup import CleanupItemsService
 
     return run_service(CleanupItemsService)

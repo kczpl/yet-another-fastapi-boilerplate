@@ -17,7 +17,14 @@ FORBIDDEN_IMPORTS = {
 }
 # Inside a feature, imports go down: routes, dependencies, services, repository, models.
 HTTP_MODULES = ("routes", "dependencies", "schemas")
-HTTP_IMPORTS = ("fastapi", "starlette", "app.core.db.AsyncDb", "app.core.responses", "app.core.pagination")
+HTTP_IMPORTS = (
+    "fastapi",
+    "starlette",
+    "app.core.dependencies",
+    "app.core.requests",
+    "app.core.responses",
+    "app.core.pagination",
+)
 FEATURE_FORBIDDEN = {
     "routes": ("repository",),
     "dependencies": ("routes",),
@@ -72,7 +79,7 @@ def _layer_problems(path: str, source: str) -> list[str]:
         ("core/config.py", "def f():\n    import app.workers.enqueue", ["2: app.workers.enqueue"]),
         ("core/config.py", "from app import features", ["1: app.features"]),
         ("core/config.py", "import app.apiary", []),
-        ("utils/time.py", "from app.core.config import api_config", []),
+        ("utils/time.py", "from app.core.config import settings", []),
         ("tests/core/test_db.py", "from app.features.items.models import Item", ["1: app.features.items.models"]),
         ("tests/core/test_db.py", "from tests.factories.probe import Probe", []),
         ("services/base.py", "from app.features.items import repository", ["1: app.features.items"]),
@@ -106,7 +113,11 @@ def _layer_problems(path: str, source: str) -> list[str]:
         ),
         ("features/items/dependencies.py", "from app.features.items import repository", []),
         ("features/items/services/list.py", "from fastapi import Query", ["1: fastapi"]),
-        ("features/items/services/list.py", "from app.core.db import AsyncDb", ["1: app.core.db.AsyncDb"]),
+        (
+            "features/items/services/list.py",
+            "from app.core.dependencies import AsyncDb",
+            ["1: app.core.dependencies"],
+        ),
         (
             "features/items/services/list.py",
             "from app.features.items import admin_routes",

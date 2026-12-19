@@ -34,8 +34,9 @@ app/
 
 Request flow: **routes → services → repository**. Resource dependencies can load
 an entity directly from the repository and return a 404 before calling a service.
-The example uses `ValidItem` for reads and `LockedItem` for PATCH and DELETE. The latter
-refreshes the entity and holds a row lock until the write commits.
+The example uses `ValidItem` for reads and `LockedItem` for DELETE. PATCH validates the
+body first. Its service locks the row, refreshes the entity and commits the change.
+Input models inherit `RequestSchema`. Unknown body and query fields return 422.
 
 Services accept `AsyncSession` and return entities or typed data. Routes own the
 API envelope, and Pydantic validates/serializes at the HTTP boundary.
@@ -68,7 +69,10 @@ Redis, workers and beat use the `workers` Compose profile (`COMPOSE_PROFILES=wor
 Each checkout and each git worktree gets its own slot from `just setup`: a Compose project
 name and ports base + N×10 (API 8000, PostgreSQL 5432, test PostgreSQL 5433, Redis 6379).
 Parallel agents in worktrees therefore do not share containers or a test database. Read the
-ports with `just urls`. Before you remove a worktree, run `just down -v` in it. Details:
+ports with `just urls`. If another project later takes a port, stop this checkout with
+`just down`, run `just reassign-ports` and check `just urls`. The new Compose project has
+separate volumes. The old volumes stay on disk. Before you remove a worktree, run
+`just down -v` in it. Details:
 [local development](.agents/references/local-development.md).
 
 To run the API on the host:
@@ -83,6 +87,13 @@ just app
 containers, so switching between host and Docker requires no edits. Keep JSON values in
 single quotes: `just` removes the double quotes of an unquoted value.
 
+## List items
+
+- `GET /api/v1/items?page=1&page_size=50` returns numbered pages and exact totals.
+- `GET /api/v1/items/cursor?page_size=50` fetches one extra row to compute `has_more`.
+  Pass the returned `next_cursor` as `after` on the next call. Stop at `has_more=false`.
+  This endpoint skips the count. Both variants sort by descending creation time and ID.
+
 ## Diagnose a request
 
 Compose writes JSON. Run `just metrics` to group the last 1,000 API log lines by method and
@@ -90,9 +101,16 @@ route template. Each group shows the request count, status counts, p50 and p95 l
 p95 database time, the largest query count and the slowest request ID. Use `just metrics 5000`
 for a larger sample. The command needs no collector or additional packages.
 
-Use the response header `X-Request-ID` to find the request, its error key and related tasks.
-For example, replace `demo-42` with that ID in `just logs api | grep -F demo-42`. With workers,
-use `just logs api workers | grep -F demo-42`. See [the field definitions](docs/deployment.md#request-logs-and-metrics).
+Use the response header `X-Request-ID` to trace a request and its tasks.
+
+```bash
+just trace demo-42                  # exact request ID or task ID, sorted by timestamp
+just worker-metrics                 # attempts, retries, failures, queue, broker and SQL timings
+just errors                         # grouped failures with the latest request or task ID
+```
+
+Append a line count to any command to change the sample size per service.
+See [the field definitions](docs/deployment.md#request-logs-and-metrics).
 
 ## Enable Sentry
 
@@ -126,6 +144,10 @@ just workers                        # host workers; another terminal: just cron
 docker compose --profile workers up --build
 APP_EXTRA=ai docker compose --profile workers up --build
 ```
+
+Beat schedules only the two heartbeats. The cleanup example runs on demand.
+For separate consumers, run one deployment with `WORKER_QUEUES=default` and another
+with `WORKER_QUEUES=heavy`. The local worker listens to both by default.
 
 Tasks must be idempotent: late acknowledgements allow redelivery. Read
 [the workers rule](.agents/rules/backend/background.md) and
@@ -164,7 +186,9 @@ and imports runtime images without development dependencies. ty checks all
 modules in the AI variant. Dependabot updates the actions and `uv.lock` each week.
 
 Tests use migrated PostgreSQL schemas and rolled-back outer transactions with session
-savepoints. Details: [the testing rule](.agents/rules/backend/testing.md).
+savepoints. Worker tests start a disposable Redis 8 container and a prefork worker to test
+soft timeouts, cleanup and retries. A startup test also runs the API without the example.
+Details: [the testing rule](.agents/rules/backend/testing.md).
 
 Project gates check the conventions in the code, so agents and reviewers do not repeat a
 correction. Ruff bans keep `SessionLocal`, the loggers, the Bedrock model and the Celery task
