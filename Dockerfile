@@ -17,9 +17,11 @@ FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app && mkdir -p /app/data && chown app /app/data
 COPY --from=build /app/.venv /app/.venv
 COPY app ./app
+COPY scripts/storage.py ./scripts/storage.py
+COPY migrations ./migrations
 USER app
 
 # On SIGTERM, Uvicorn cancels the open requests after 25 s.

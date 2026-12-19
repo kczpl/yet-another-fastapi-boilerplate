@@ -6,6 +6,7 @@
 # tests/core/test_error_registry.py scans app/ for raise_* calls to catch typos in CI.
 ERRORS = {
     ### General ###
+    "storage_busy": "api.general.storage_busy",
     "server_error": "api.general.internal_server_error",
     "invalid_request_data": "api.general.invalid_request_data",
     "required_parameter_missing": "api.general.required_parameter_missing",

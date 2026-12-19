@@ -1,12 +1,23 @@
+from uuid import UUID
+
 from fastapi import APIRouter
 
-from app.core.responses import APIResponse
-from app.features.example.schemas import TextInput
-from app.features.example.services.count import count_words
+from app.core.exceptions import raise_not_found
+from app.core.responses import APIResponse, ErrorResponse
+from app.features.example.schemas import TaskInput
+from app.features.example.services import tasks
 
-router = APIRouter()
+router = APIRouter(responses={503: {"model": ErrorResponse}})
 
 
-@router.post("/words", status_code=200, response_model=APIResponse[int])
-async def words(body: TextInput) -> APIResponse[int]:
-    return APIResponse(data=count_words(body.text))
+@router.post("/tasks", status_code=201, response_model=APIResponse[UUID])
+def create(body: TaskInput) -> APIResponse[UUID]:
+    return APIResponse(data=tasks.create(body.title))
+
+
+@router.get("/tasks/{task_id}", status_code=200, response_model=APIResponse[str])
+def get(task_id: UUID) -> APIResponse[str]:
+    title = tasks.get(task_id)
+    if title is None:
+        raise_not_found("not_found")
+    return APIResponse(data=title)

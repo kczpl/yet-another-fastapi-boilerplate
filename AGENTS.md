@@ -35,3 +35,10 @@ for agent guidance.
 - [Authentication and tenants](.agents/references/auth-and-tenancy.md) and [new gates](.agents/references/gates.md)
 - [Inference](.agents/references/ai-inference.md) and [CUDA](.agents/references/gpu-cuda.md)
 - [Performance](.agents/references/performance.md) and [deployment](.agents/references/deployment.md)
+
+
+## SQLite application
+
+Run `just migrate` on a new local file before `just app`. Use synchronous handlers and
+one connection per service call. See [SQLite operations](.agents/references/sqlite.md).
+Never run migrations against production from an agent session.

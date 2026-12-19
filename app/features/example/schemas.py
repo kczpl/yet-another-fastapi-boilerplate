@@ -1,7 +1,9 @@
-from pydantic import Field
+from typing import Annotated
+
+from pydantic import StringConstraints
 
 from app.core.requests import RequestSchema
 
 
-class TextInput(RequestSchema):
-    text: str = Field(min_length=1, max_length=10_000)
+class TaskInput(RequestSchema):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]

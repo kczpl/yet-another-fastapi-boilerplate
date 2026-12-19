@@ -19,13 +19,18 @@ Give an agent the repository URL, the goal and a destination. For example:
 > Build a stateless text parser. Follow AGENTS.md and run the checks.
 
 Or clone the selected branch and run `just new parser ../parser`.
-This branch includes a removable `POST /api/v1/words` example.
+The SQLite example uses `POST /api/v1/tasks` and `GET /api/v1/tasks/{id}`.
 
 ## Quickstart
 
-Install uv and just. Use Python 3.14. Run `just setup`, `just urls` and `just app`.
-Use `/docs` locally. Check `/up` for liveness and `/ready` for readiness. No database or
-Docker daemon is required. The optional [Dockerfile](Dockerfile) builds a non-root image.
+Install uv and just. Use Python 3.14. Run `just setup`, `just migrate`, `just urls` and `just app`.
+Use `/docs` locally. Check `/up` for liveness and `/ready` for readiness. SQLite uses a local file. No database server or Docker daemon is required. The optional [Dockerfile](Dockerfile) builds a non-root image.
+
+## SQLite
+
+Use the standard `sqlite3` driver. Store data on one local filesystem. Run `just migrate`
+before startup. Migrations use sequential SQL files and verify prior checksums. Read
+[database operations](.agents/references/sqlite.md) before backup or restore.
 
 ## Build a feature
 

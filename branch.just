@@ -31,3 +31,12 @@ _events $mode $identifier $lines:
 
 test *flags="":
   uv run --no-sync pytest {{flags}}
+
+migrate:
+  uv run --no-sync python -m scripts.storage migrate
+
+backup destination:
+  uv run --no-sync python -m scripts.storage backup -- {{quote(destination)}}
+
+restore source destination="":
+  uv run --no-sync python -m scripts.storage restore -- {{quote(source)}} {{if destination=="" {""} else {quote(destination)}}}

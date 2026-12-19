@@ -10,3 +10,7 @@ exposing private data. Use /up for restarts and /ready for traffic. Probes skip 
 
 Collect JSON from stderr and correlate by X-Request-ID. See [metrics](../.agents/references/observability.md).
 Log counts, status and durations. Keep secrets, prompts and raw request data out of logs.
+
+Mount a persistent local directory writable by user app at /app/data. In a separate job on
+the same volume run `python -m scripts.storage migrate` before startup. Do not mount just
+the database file. Keep WAL and shared memory with it. See [SQLite](../.agents/references/sqlite.md).
