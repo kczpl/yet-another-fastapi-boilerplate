@@ -52,8 +52,7 @@ curl -s "http://localhost:$API_PORT/ready"
 curl -s "http://localhost:$API_PORT/openapi.json"
 ```
 
-In development, `/docs` shows each route. `PUBLIC_ROUTES` in
-See `tests/architecture/public.py` for public feature routes.
+In development, `/docs` shows each route. See `tests/architecture/public.py` for public feature routes.
 
 ## Trace a failure
 
@@ -72,7 +71,28 @@ See `tests/architecture/public.py` for public feature routes.
 - `just ci` runs lint, types, complexity and the tests. Run it before a commit.
 - `just agents-check` checks only the agent guidance.
 
+## Check recovery
+
+Run `just test -q tests/test_postgres.py tests/workers/test_prefork.py tests/test_shutdown.py`.
+The tests direct a connection to an unused port, exhaust the pool, restart a disposable Redis
+container and shut down Uvicorn with an open response. They leave the application stack alone.
+
 ## Remove a worktree
 
 `git worktree remove` does not stop the containers. Before you remove a worktree, run
 `just down -v` in it. This deletes the volumes of that worktree only.
+
+## Enable Sentry
+
+The SDK dependency and code are commented out. Even with `--all-extras`, setting
+`SENTRY_DSN` alone has no effect. JSON logs and `just metrics` work without Sentry.
+
+1. Uncomment `sentry-sdk` in `pyproject.toml` and both `SENTRY_*` fields in `app/core/config.py`.
+2. Remove one comment prefix from each line in `app/integrations/sentry/client.py`.
+3. Uncomment the `init_sentry` import and call in `app/main.py` and, for workers, in
+   `app/workers/celery.py`. Restore the `SENTRY_DSN` reset in `tests/conftest.py`.
+4. For AI cost tracking in Sentry, uncomment the `sentry_sdk` import, the
+   `_emit_sentry_ai_context` call and its function definition in `app/core/agents.py`.
+5. Run `uv lock`, `just setup`, `just ruff` and `just ci`. Rebuild the deployment images.
+
+Set `SENTRY_DSN` through deployment secrets in staging or production. `SENTRY_RELEASE` is optional.

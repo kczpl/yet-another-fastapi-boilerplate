@@ -1,16 +1,16 @@
 import asyncio
-from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy import event
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 from structlog.testing import capture_logs
 
-from app.core.db import engine, get_db
+from app.core.db import engine
 from app.core.dependencies import api_config
 from app.core.extras import database_config
-from app.main import api, app
+from app.main import app
 
 
 async def test_ready_answers_ok_when_the_database_answers(client: AsyncClient):
@@ -20,40 +20,46 @@ async def test_ready_answers_ok_when_the_database_answers(client: AsyncClient):
     assert response.text == "OK"
 
 
-async def test_ready_answers_503_without_the_database():
-    # No server listens on port 1, so the connection fails at once.
-    unreachable = create_async_engine("postgresql+psycopg://app:app@127.0.0.1:1/app")
-
-    async def unreachable_db() -> AsyncGenerator[AsyncSession]:
-        async with AsyncSession(unreachable) as session:
-            yield session
-
-    api.dependency_overrides[get_db] = unreachable_db
+@pytest_asyncio.fixture
+async def probe_client():
+    # The standard client replaces get_db. These probes must use the application pool.
+    await engine.dispose()
     try:
-        with capture_logs() as logs:
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-                response = await client.get("/ready")
-    finally:
-        api.dependency_overrides.clear()
-        await unreachable.dispose()
-
-    assert response.status_code == 503
-    assert [entry["event"] for entry in logs] == ["readiness_check_failed"]
-
-
-async def test_readiness_times_out_while_the_pool_is_busy(monkeypatch):
-    monkeypatch.setattr(api_config, "READY_TIMEOUT", 0.05)
-    try:
-        async with AsyncExitStack() as stack:
-            for _ in range(database_config.POOL_SIZE + database_config.POOL_MAX_OVERFLOW):
-                await stack.enter_async_context(engine.connect())
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-                async with asyncio.timeout(2):
-                    response = await client.get("/ready")
-                    assert response.status_code == 503
-                    assert (await client.get("/up")).status_code == 200
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            yield client
     finally:
         await engine.dispose()
+
+
+async def test_readiness_recovers_when_postgres_returns(probe_client: AsyncClient, unused_tcp_port: int):
+    def offline(dialect, _record, args, params):
+        return dialect.connect(*args, **(params | {"host": "127.0.0.1", "port": unused_tcp_port}))
+
+    event.listen(engine.sync_engine, "do_connect", offline)
+    try:
+        with capture_logs() as logs:
+            assert (await probe_client.get("/ready")).status_code == 503
+            assert (await probe_client.get("/up")).status_code == 200
+        assert [entry["event"] for entry in logs] == ["readiness_check_failed"]
+    finally:
+        event.remove(engine.sync_engine, "do_connect", offline)
+
+    assert (await probe_client.get("/ready")).status_code == 200
+
+
+async def test_readiness_recovers_after_pool_exhaustion(probe_client: AsyncClient, monkeypatch):
+    async with AsyncExitStack() as stack:
+        for _ in range(database_config.POOL_SIZE + database_config.POOL_MAX_OVERFLOW):
+            await stack.enter_async_context(engine.connect())
+        with monkeypatch.context() as busy:
+            busy.setattr(api_config, "READY_TIMEOUT", 0.05)
+            async with asyncio.timeout(2):
+                assert (await probe_client.get("/ready")).status_code == 503
+                assert (await probe_client.get("/up")).status_code == 200
+
+    assert (await probe_client.get("/ready")).status_code == 200
+    assert isinstance(engine.pool, AsyncAdaptedQueuePool)
+    assert engine.pool.checkedout() == 0
 
 
 async def test_database_returns_to_pool_before_body_send():

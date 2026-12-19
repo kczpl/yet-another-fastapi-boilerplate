@@ -10,6 +10,7 @@ ERRORS = {
     ### General ###
     "publish_unavailable": "api.general.publish_unavailable",
     "server_error": "api.general.internal_server_error",
+    "service_unavailable": "api.general.service_unavailable",
     "invalid_request_data": "api.general.invalid_request_data",
     "required_parameter_missing": "api.general.required_parameter_missing",
     "not_found": "api.general.not_found",
