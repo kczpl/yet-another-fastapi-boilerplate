@@ -110,3 +110,13 @@ def test_worktree_with_a_copied_env_moves_to_a_new_slot(tmp_path: Path):
     assert dev_setup.check(feature.resolve()) is None
     assert dev_setup.check(main) is None
     assert "DATABASE_URL=postgresql://app:app@localhost:5442/app" in (feature / ".env").read_text()
+
+
+def test_switch_from_http_only_checkout_allocates_database_ports(tmp_path: Path):
+    root = _main_checkout(tmp_path)
+    (root / ".env").write_text("API_PORT=8000\nSLOT=0\nLOG_LEVEL=DEBUG\n")
+    dev_setup.setup(root, is_free=lambda port: port != 5433)
+    env = dev_setup.read_env(root / ".env")
+    assert env["DATABASE_URL"].endswith("localhost:5442/app")
+    assert env["POSTGRES_TEST_PORT"] == "5443"
+    assert env["LOG_LEVEL"] == "DEBUG"

@@ -119,11 +119,17 @@ def setup(root: Path, is_free: Callable[[int], bool] = port_is_free, *, reassign
     with setup_lock(root):
         main, others = other_slots(root)
         env = read_env(env_path)
+        # A previous main or SQLite checkout can have an API port but no database ports.
+        needs_ports = "POSTGRES_TEST_PORT" not in env
+        defaults = read_env(root / ".env.example")
+        for key in ("DATABASE_URL", "REDIS_URL"):
+            if key in defaults:
+                env.setdefault(key, defaults[key])
         slot = slot_of(root)
         # Only a new assignment checks the ports: the containers of this checkout hold its own.
         if reassign:
             slot = choose_slot({slot, *others.values()}, is_free)
-        elif "SLOT" not in env or not keeps_slot(root, slot, others, main):
+        elif needs_ports or "SLOT" not in env or not keeps_slot(root, slot, others, main):
             slot = choose_slot(set(others.values()), is_free)
         write_env(env_path, slot_values(env, main, slot))
     ports = ", ".join(f"{name}={port}" for name, port in slot_ports(slot).items())

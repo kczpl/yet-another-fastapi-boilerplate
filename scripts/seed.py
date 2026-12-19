@@ -19,15 +19,13 @@ DEMO_ITEMS = (
 
 # demo:end
 async def seed(db: AsyncSession) -> int:
-    created = 0
     # demo:start
-    if await repository.count_items(db):
-        return 0
-    for name, description in DEMO_ITEMS:
-        await CreateItemService(db).call(name=name, description=description)
-        created += 1
+    if not await repository.count_items(db):
+        for name, description in DEMO_ITEMS:
+            await CreateItemService(db).call(name=name, description=description)
+        return len(DEMO_ITEMS)
     # demo:end
-    return created
+    return 0
 
 
 async def main() -> None:
