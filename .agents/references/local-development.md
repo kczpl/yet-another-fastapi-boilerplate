@@ -67,7 +67,9 @@ See `tests/architecture/public.py` for public feature routes.
 ## Run the checks
 
 - `just test` starts the test database of this checkout and runs pytest. Give pytest
-  arguments after it: `just test tests/core -q`.
+  arguments after it: `just test tests/core -q`. Connections to the published loopback port
+  time out after five seconds. Check the port from the host if the container looks healthy.
+  Stop unused stacks before running the template checks.
 - `just ci` runs lint, types, complexity and the tests. Run it before a commit.
 - `just agents-check` checks only the agent guidance.
 

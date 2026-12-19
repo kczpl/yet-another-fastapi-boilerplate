@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 # Must be set before importing app.core.extras (engine is built at import time).
 os.environ["DATABASE_URL"] = (
-    f"postgresql+psycopg://app_test:app_test@localhost:{os.environ.get('POSTGRES_TEST_PORT', '5433')}/app_test"
+    f"postgresql+psycopg://app_test:app_test@127.0.0.1:{os.environ.get('POSTGRES_TEST_PORT', '5433')}/app_test?connect_timeout=5"
 )
 os.environ["ENVIRONMENT"] = "development"
 os.environ.update(
