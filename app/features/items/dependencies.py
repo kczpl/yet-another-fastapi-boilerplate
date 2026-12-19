@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import Depends
 
-from app.core.db import AsyncDb
+from app.core.dependencies import AsyncDb
 from app.core.exceptions import raise_not_found
 from app.features.items import repository
 from app.features.items.models import Item

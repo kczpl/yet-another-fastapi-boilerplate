@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.core.db import AsyncDb
+from app.core.dependencies import AsyncDb
 from app.core.responses import MESSAGES, APIResponse
 from app.features.items.dependencies import ValidItem
 from app.features.items.services.request_summary import RequestSummaryService

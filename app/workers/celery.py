@@ -1,10 +1,11 @@
+import gc
 import sys
 from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
 from celery.signals import setup_logging as celery_setup_logging
-from celery.signals import task_postrun, task_prerun
+from celery.signals import task_postrun, task_prerun, worker_before_create_process
 from kombu import Queue
 
 from app.core.config import celery_config
@@ -12,6 +13,14 @@ from app.core.logger import bind_context, clear_context, setup_logging
 
 # from app.integrations.sentry.client import init_sentry
 from app.workers.queues import QUEUE_DEFAULT, QUEUE_HEAVY
+
+
+@worker_before_create_process.connect
+def _share_worker_imports(**kwargs) -> None:
+    # Freeze the initial imports once. A replacement child must not pin objects from earlier jobs.
+    if sys.platform == "linux" and not gc.get_freeze_count():
+        gc.collect()
+        gc.freeze()
 
 
 @celery_setup_logging.connect

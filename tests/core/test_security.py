@@ -15,7 +15,8 @@ from structlog.testing import capture_logs
 
 from app.core import security
 from app.core.config import api_config
-from app.core.db import AsyncDb, engine
+from app.core.db import engine
+from app.core.dependencies import AsyncDb
 from app.core.exceptions import setup_exception_handlers
 from app.core.security import (
     MAX_REQUEST_SIZE,

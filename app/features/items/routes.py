@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from app.core.db import AsyncDb
+from app.core.dependencies import AsyncDb
 from app.core.pagination import Pagination
 from app.core.responses import MESSAGES, APIResponse
 from app.features.items.dependencies import LockedItem, ValidItem

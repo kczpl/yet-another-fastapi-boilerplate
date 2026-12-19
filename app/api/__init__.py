@@ -4,7 +4,8 @@ from fastapi import APIRouter
 
 from app.features.items import routes
 
-api_v1_router = APIRouter(prefix="/api/v1")
+API_V1_PREFIX = "/api/v1"
+api_v1_router = APIRouter()
 api_v1_router.include_router(routes.router)
 
 # Installing the AI extra enables its example endpoint without coupling core CRUD to Celery.

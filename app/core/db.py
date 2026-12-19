@@ -4,9 +4,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 from time import perf_counter
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, SessionTransaction, SessionTransactionOrigin
@@ -130,9 +128,6 @@ SessionLocal = async_sessionmaker(engine, class_=AppSession, autoflush=False, ex
 async def get_db() -> AsyncGenerator[AsyncSession]:
     async with SessionLocal() as session:
         yield session
-
-
-AsyncDb = Annotated[AsyncSession, Depends(get_db)]
 
 
 # Unit of work for Celery tasks — commits on success, rolls back on error.
