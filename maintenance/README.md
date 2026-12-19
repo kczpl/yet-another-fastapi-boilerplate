@@ -8,7 +8,7 @@ pyproject changes first. Regenerate the lock with `uv lock`. Never merge storage
   branch. New files on main are shared unless listed in `maintenance/check.sh`.
 - `just templates` uses committed local branches, then origin as a fallback. Fetch all three
   refs in a shallow or single-branch clone first. It verifies ancestry and shared files,
-  runs setup and CI in temporary repos and checks a new project from each. Full needs Docker.
+  runs setup and CI in temporary repos and checks a new project from each. Full needs Docker. The source and export use separate temporary stacks in sequence.
 - `just new orders ../orders` uses git archive HEAD. The templates keep runnable examples.
   The command removes them from the export. Keep the explicit demo bounds in full.
   Test the command after changing an example, migration or template documentation.

@@ -70,6 +70,14 @@ def test_reports_each_problem(tmp_path: Path, change: dict[str, str], problem: s
     assert guidance.check(_repository(tmp_path, {**BASE, **change})) == [problem]
 
 
+def test_branch_commands_are_checked_in_exported_projects(tmp_path: Path):
+    files = {**BASE, "README.md": "Run `just migrate`.\n", "branch.just": "migrate:\n  echo ok\n"}
+    root = _repository(tmp_path, files)
+    assert guidance.check(root) == []
+    (root / "branch.just").unlink()
+    assert guidance.check(root) == ["README.md: unknown recipe `just migrate`"]
+
+
 def test_glob_for_future_files_needs_only_its_directory(tmp_path: Path):
     # A new project has no feature yet; the rule still names where the features go.
     rule = '---\npaths:\n  - "app/features/*/models.py"\n---\n'

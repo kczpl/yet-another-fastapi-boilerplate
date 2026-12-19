@@ -44,11 +44,13 @@ for branch in main sqlite full; do
     cd "$src"
     git fetch -q --depth=1 "$repo" "$ref"
     git checkout -q --detach FETCH_HEAD
+    # Only the temporary full checkout starts services. Release them before testing the export.
     clean() {
-      for dir in "$src" "$dst"; do
-        if [[ -f $dir/docker-compose.yml && -f $dir/.env ]]; then (cd "$dir" && just down -v); fi
-      done
+      if [[ -f $active/docker-compose.yml && -f $active/.env ]]; then
+        (cd "$active" && just down -v)
+      fi
     }
+    active=$src
     trap clean EXIT
     just setup
     just ci
@@ -56,12 +58,20 @@ for branch in main sqlite full; do
       test ! -f docker-compose.yml
       uv run --no-sync python -c "from importlib.util import find_spec; assert not any(map(find_spec, ['psycopg', 'sqlalchemy', 'alembic', 'redis', 'celery', 'pydantic_ai']))"
     fi
-    if [[ $branch == main ]]; then test ! -d migrations && test ! -e app/core/storage.py || exit 1; fi
+    if [[ $branch == main ]]; then
+      test ! -d migrations
+      test ! -e app/core/storage.py
+      uv run --no-sync python -c "import sys; import app.main; assert 'sqlite3' not in sys.modules"
+    fi
     if [[ $branch == sqlite ]]; then test -f migrations/0001_tasks.sql; fi
     if [[ $branch == full ]]; then test -f app/workers/registry.py; fi
+    clean
+    active=$dst
     just new "demo-$branch" "$dst"
     cd "$dst"
-    test ! -e maintenance
+    for stale in maintenance app/features/example app/features/items tests/features/example tests/features/items .agents/references/new-project.md; do
+      if [[ -e $stale ]]; then echo "Remove $stale from the $branch export."; exit 1; fi
+    done
     test -z "$(git remote)"
     uv run --no-sync python -c "from app.main import api; assert api.title == 'demo-$branch' and not api.openapi()['paths']"
     echo "$branch and its export passed."
