@@ -34,7 +34,7 @@ FastAPI runs the dependencies before it validates the body, so these errors come
   email addresses.
 - Add the authentication dependency to `AUTH_DEPENDENCIES` in
   `tests/architecture/test_route_inventory.py`. Remove each route that now authenticates from
-  `PUBLIC_ROUTES`.
+  `FEATURE_ROUTES` in `tests/architecture/public.py`.
 - `RATE_LIMIT_PER_MINUTE` counts per IP and per process. Limit sign-in, password reset and
   code verification at the edge and per account.
 

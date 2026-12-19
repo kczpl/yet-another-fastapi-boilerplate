@@ -9,7 +9,7 @@ paths:
 - Python 3.14: standard-library `uuid.uuid7()`, modern type hints and named, typed results.
   Use PEP 695 generics (`class APIResponse[T]`, `def run_async[T]`). Ruff enforces them.
 - Feature modules own their routes, dependencies, models, schemas, repository and services.
-- Prefer functions for stateless work. A small service class groups one use case and its session.
+- Prefer functions for stateless work. Use a service class when a use case needs state.
 - Keep short workflows inline. Extract a private helper only for a repeated or complex step.
 - Do not add a generic repository, a dependency container or a base class without a use case.
 - Use `uv` and the selected `.venv`. `just` runs the tools with `uv run --no-sync`.
@@ -23,7 +23,7 @@ Complexipy keeps the cognitive complexity at 10 or less per function in `app/`, 
 `scripts/`. Use early returns and direct logic. Do not hide complexity with suppressions or tiny
 helpers. A low score alone does not make the code readable.
 
-Use ORM entities, dataclasses or TypedDict for domain results. Pydantic validates HTTP input and
+Use domain entities, dataclasses or TypedDict for domain results. Pydantic validates HTTP input and
 output and external data. Do not convert an entity to a response schema and back to a dict
 before FastAPI validates the response again.
 
@@ -67,7 +67,7 @@ proxy IP and so they share one rate-limit count and one block decision. Do not p
 X-Forwarded-For in the app.
 
 `LoggingMiddleware` binds a validated request ID and logs one `http_request` with the route
-template, status, duration, error key and SQL counts and timings. Use `just metrics` to compare
+template, status, duration, error key and available query timings. Use `just metrics` to compare
 routes. Use static event names. Log IDs and counts. Keep raw paths, client IPs, personal data,
 secrets, bodies, exception messages and prompts out of logs. The log gate rejects common field
 names and suffixes in `log.*` and `bind_context` calls. Structlog writes JSON outside a local TTY.
