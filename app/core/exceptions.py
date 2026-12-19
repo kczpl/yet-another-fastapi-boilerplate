@@ -59,6 +59,7 @@ _HTTP_STATUS_ERRORS = {
     413: "file_too_large",
     422: "validation_error",
     429: "rate_limit_exceeded",
+    503: "service_unavailable",
 }
 _VALIDATION_MESSAGES = {
     "missing": ERRORS["required_parameter_missing"],

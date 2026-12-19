@@ -1,55 +1,35 @@
-# FastAPI service templates
+# FastAPI templates
 
-## Choose the template before you start
+Minimal dependencies, strict checks. Each feature follows the same structure so developers
+and AI agents can add code, test it and trace failures with the same commands.
 
-Use the branch from the request. Otherwise choose by the requirements.
-
-| Branch | Select when |
+| Branch | Choose it for |
 | --- | --- |
-| `main` | HTTP, webhooks, local inference or CUDA without persistent state. Default for unspecified storage. |
-| `sqlite` | One host with local data and short writes. |
-| `full` | PostgreSQL, shared writes across replicas, Celery, Redis or Bedrock workers. |
+| [main](https://github.com/kczpl/yet-another-fastapi-boilerplate/tree/main) | Stateless HTTP, webhooks and local inference on CPU or CUDA. |
+| [sqlite](https://github.com/kczpl/yet-another-fastapi-boilerplate/tree/sqlite) | One host, persistent local data and short writes. |
+| [full](https://github.com/kczpl/yet-another-fastapi-boilerplate/tree/full) | PostgreSQL, multiple replicas, optional Celery, Redis and Bedrock. |
 
-In a template checkout, read the [new project guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
-or the [maintenance guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
-in the local .agents/references directory.
+[Start a project](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
+or [run the examples](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md).
+A fresh export contains no demo routes. Give an agent the repository URL, goal and destination.
 
-Give an agent the repository URL, goal and destination.
+## Architecture
 
-> Create ../parser from https://github.com/kczpl/yet-another-fastapi-boilerplate.
-> Build a stateless text parser. Follow AGENTS.md and run the checks.
-
-The application starts without feature routes or domain tables. The optional SQLite example in
-`examples/` adds `POST /api/v1/tasks` and `GET /api/v1/tasks/{task_id}`. Follow the maintenance
-guide to run it with its migration in a separate directory.
+Keep each domain in `app/features/<domain>/` and its tests in `tests/features/<domain>/`.
+Routes handle HTTP, services own business rules and repositories handle storage when needed.
+[AGENTS.md](AGENTS.md) maps the rules. `just gates` checks imports, route access and logging.
+`just ci` runs all checks, including Ruff, ty, cognitive complexity and pytest.
 
 ## Quickstart
 
-Install uv and just. Use Python 3.14. Run `just setup`, `just migrate`, `just urls` and `just app`.
-Use `/docs` locally. Check `/up` for liveness and `/ready` for readiness. SQLite uses a local file. No database server or Docker daemon is required. The optional [Dockerfile](Dockerfile) builds a non-root image.
+Use Python 3.14, uv and just. Run `just setup`, `just migrate`, `just urls` and `just app`.
+Keep the database on local disk. See [migrations and backups](.agents/references/sqlite.md).
 
-## SQLite
-
-Use the standard `sqlite3` driver. Store data on one local filesystem. Run `just migrate`
-before startup. Migrations use sequential SQL files and verify prior checksums. Read
-[database operations](.agents/references/sqlite.md) before backup or restore.
-
-## Build a feature
-
-Read [AGENTS.md](AGENTS.md). Use `app/features/<domain>/` for handlers, schemas and services.
-Keep only the layers you need. Register the router in `app/api/__init__.py`.
-Inputs inherit RequestSchema. Unknown fields return 422. Add error keys to `app/core/errors.py`.
-
-## Diagnose and test
-
-Run `just metrics` for HTTP percentiles, `just errors` for failures and `just trace <id>`
-with the X-Request-ID response header. See [local development](.agents/references/local-development.md).
-Use `just gates` during edits. Run `just ci` for Ruff, architecture, ty, complexity and tests.
-See [deployment](docs/deployment.md) before serving traffic.
+Use `/docs` locally, `/up` for liveness and `/ready` for readiness. Check `just metrics` and
+`just errors`, then follow `X-Request-ID` with `just trace <id>`.
+See [local development](.agents/references/local-development.md) and [deployment](docs/deployment.md).
 
 ## Enable Sentry
 
-The package and code are commented. Uncomment the dependency, the SENTRY fields in
-`app/core/config.py`, the client in `app/integrations/sentry/client.py`, the import and call
-in `app/main.py` and the test override in `tests/conftest.py`. Run `uv lock`, `just setup`,
-`just ruff` and `just ci`. Supply a DSN only in staging or production.
+Uncomment the SDK in `pyproject.toml`, settings, client, startup call and test override.
+Run `uv lock`, `just setup` and `just ci`. Supply a DSN only in staging or production.

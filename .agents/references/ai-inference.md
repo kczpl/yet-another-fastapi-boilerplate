@@ -15,3 +15,18 @@ For GPU work also read [CUDA](gpu-cuda.md). Install only the backend this projec
   recovery and shutdown. Test the real backend separately on matching hardware.
 
 See [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/).
+
+## Try the main example
+
+In a [disposable example export](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
+from `main`, run `just app`. Send `{"features":[1,0]}` to `POST /api/v1/predict`.
+The fixed logistic model returns about `0.8808`. Both inputs must be in [-1, 1].
+
+The default CPU path uses the standard library. On a compatible NVIDIA host,
+run `INFERENCE_DEVICE=cuda uv run --no-sync --with torch --with numpy uvicorn app.main:app`
+instead. This temporary install leaves project dependencies unchanged. Test the GPU path with
+`INFERENCE_DEVICE=cuda uv run --no-sync --with torch --with numpy python -m pytest -q tests/features/inference -k warm`.
+
+Each process warms the model once, runs one job and queues up to two. A full queue or a
+deadline (1 s waiting, 10 s running) returns 503. Cancelling a waiter removes it. Cancelling a
+running request stops the wait and keeps the slot occupied until computation ends.
