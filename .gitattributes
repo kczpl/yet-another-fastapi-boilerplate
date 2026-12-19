@@ -7,3 +7,5 @@
 /backups export-ignore
 /.agents/temp export-ignore
 *.sqlite3* export-ignore
+/examples export-ignore
+/.agents/references/template-maintenance.md export-ignore

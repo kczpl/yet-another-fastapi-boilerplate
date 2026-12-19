@@ -10,16 +10,17 @@ Use the branch from the request. Otherwise choose by the requirements.
 | `sqlite` | One host with local data and short writes. |
 | `full` | PostgreSQL, shared writes across replicas, Celery, Redis or Bedrock workers. |
 
-AI alone does not require a database. Read [new project](.agents/references/new-project.md).
-For changes to the templates read [maintenance](maintenance/README.md).
+In a template checkout, read the [new project guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
+or the [maintenance guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
+in the local .agents/references directory.
 
-Give an agent the repository URL, the goal and a destination. For example:
+Give an agent the repository URL, goal and destination.
 
 > Create ../parser from https://github.com/kczpl/yet-another-fastapi-boilerplate.
 > Build a stateless text parser. Follow AGENTS.md and run the checks.
 
-Or clone the selected branch and run `just new parser ../parser`.
-This branch includes a removable `POST /api/v1/words` example.
+The application starts without feature routes. The optional example in `examples/` counts
+words at `POST /api/v1/words`. Follow the maintenance guide to run it in a separate directory.
 
 ## Quickstart
 

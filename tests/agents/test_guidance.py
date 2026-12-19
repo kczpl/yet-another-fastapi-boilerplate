@@ -86,10 +86,11 @@ def test_glob_for_future_files_needs_only_its_directory(tmp_path: Path):
     assert guidance.check(_repository(tmp_path, files)) == []
 
 
-def test_routes_a_file_to_the_rules_whose_paths_match():
+@pytest.mark.parametrize("prefix", ["", "examples/"])
+def test_routes_a_file_to_the_rules_whose_paths_match(prefix: str):
     rules = {".agents/rules/backend/db.md": ["app/**/*.py"], ".agents/rules/backend/testing.md": ["tests/**"]}
 
-    assert guidance.matching_rules(rules, ["app/features/items/models.py"]) == [".agents/rules/backend/db.md"]
+    assert guidance.matching_rules(rules, [f"{prefix}app/features/items/models.py"]) == [".agents/rules/backend/db.md"]
 
 
 def test_repository_guidance_is_consistent():

@@ -48,6 +48,7 @@ def scoped_rules(root: Path, files: list[str]) -> dict[str, list[str]]:
 
 
 def matching_rules(rules: dict[str, list[str]], targets: list[str]) -> list[str]:
+    targets = [target.removeprefix("examples/") for target in targets]
     return sorted(
         rule
         for rule, patterns in rules.items()
