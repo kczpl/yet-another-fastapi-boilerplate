@@ -37,6 +37,26 @@ def test_keeps_slot(current: str, others: dict[str, int], expected: bool):
     assert dev_setup.keeps_slot(paths[current], 0, owners, main) is expected
 
 
+def test_slot_values_move_local_urls_to_the_slot_ports():
+    env = {
+        "DATABASE_URL": "postgresql://app:app@localhost:5432/app",
+        "REDIS_URL": "redis://localhost:6379/0",
+    }
+
+    values = dev_setup.slot_values(env, Path("/work/My Project"), 2)
+
+    assert values["COMPOSE_PROJECT_NAME"] == "my-project-slot2"
+    assert values["DATABASE_URL"] == "postgresql://app:app@localhost:5452/app"
+    assert values["REDIS_URL"] == "redis://localhost:6399/0"
+    assert values["POSTGRES_TEST_PORT"] == "5453"
+
+
+def test_slot_values_keep_a_remote_database_host():
+    values = dev_setup.slot_values({"DATABASE_URL": "postgresql://app:app@db.internal:5432/app"}, Path("/w/app"), 1)
+
+    assert values["DATABASE_URL"] == "postgresql://app:app@db.internal:5432/app"
+
+
 def test_write_env_replaces_keys_in_place_and_keeps_other_lines(tmp_path: Path):
     env = tmp_path / ".env"
     env.write_text("# comment\nSLOT=0\nLOG_LEVEL=INFO\n")
@@ -50,7 +70,7 @@ def _main_checkout(root: Path) -> Path:
     main = root / "main"
     main.mkdir()
     _git("-C", str(main), "init", "-q")
-    (main / ".env.example").write_text("API_PORT=8000\n")
+    (main / ".env.example").write_text("DATABASE_URL=postgresql://app:app@localhost:5432/app\n")
     _git("-C", str(main), "add", ".env.example")
     _git("-C", str(main), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
     return main.resolve()
@@ -59,7 +79,7 @@ def _main_checkout(root: Path) -> Path:
 def test_new_checkout_skips_a_slot_whose_ports_another_project_holds(tmp_path: Path):
     main = _main_checkout(tmp_path)
 
-    first = dev_setup.setup(main, is_free=lambda port: port != 8000)
+    first = dev_setup.setup(main, is_free=lambda port: port != 5433)
     again = dev_setup.setup(main, is_free=lambda port: False)
 
     assert first.startswith("Slot 1:")
@@ -71,10 +91,10 @@ def test_reassign_skips_current_and_busy_ports_and_keeps_settings(tmp_path: Path
     dev_setup.setup(main, is_free=lambda port: True)
     with (main / ".env").open("a") as out:
         out.write("LOG_LEVEL=DEBUG\n")
-    moved = dev_setup.setup(main, is_free=lambda port: port != 8010, reassign=True)
+    moved = dev_setup.setup(main, is_free=lambda port: port != 5443, reassign=True)
     env = dev_setup.read_env(main / ".env")
     assert moved.startswith("Slot 2:")
-    assert env["API_PORT"] == "8020"
+    assert env["DATABASE_URL"].endswith("localhost:5452/app")
     assert env["LOG_LEVEL"] == "DEBUG"
 
 
@@ -89,4 +109,4 @@ def test_worktree_with_a_copied_env_moves_to_a_new_slot(tmp_path: Path):
     assert dev_setup.setup(feature.resolve(), is_free=lambda port: True).startswith("Slot 1:")
     assert dev_setup.check(feature.resolve()) is None
     assert dev_setup.check(main) is None
-    assert "API_PORT=8010" in (feature / ".env").read_text()
+    assert "DATABASE_URL=postgresql://app:app@localhost:5442/app" in (feature / ".env").read_text()

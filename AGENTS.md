@@ -35,3 +35,19 @@ for agent guidance.
 - [Authentication and tenants](.agents/references/auth-and-tenancy.md) and [new gates](.agents/references/gates.md)
 - [Inference](.agents/references/ai-inference.md) and [CUDA](.agents/references/gpu-cuda.md)
 - [Performance](.agents/references/performance.md) and [deployment](.agents/references/deployment.md)
+
+
+## PostgreSQL and optional workers
+
+- Use `just up` to start the API and PostgreSQL 18 with migrations. `just down` stops them.
+  `just setup` installs the extras for development. Runtime installs can omit workers and AI.
+- Sessions use async SQLAlchemy with psycopg. Register models in `app/models.py`. Read
+  [database rules](.agents/rules/backend/database.md). Generate and review each revision with
+  `just makemigration "description"`. Never migrate production from a local checkout.
+- HTTP services own one commit. Repositories flush only. A worker runs in `session_scope()`.
+  Commit before a slow call. Publish after commit or use `on_commit()`.
+- Register a task in `app/workers/registry.py` and its helper in `app/workers/enqueue.py`.
+  Define retry and lost-work behavior. Read [workers](.agents/references/workers.md).
+  Follow attempts with `just worker-metrics`.
+- Keep optional imports isolated. See [Bedrock](.agents/rules/backend/ai-agents.md).
+  Never contact a real model in tests. Database and worker settings live in `app/core/extras.py`.

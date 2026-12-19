@@ -5,16 +5,43 @@ paths:
   - "app/features/*/*routes.py"
   - "app/features/*/dependencies.py"
   - "app/features/*/schemas.py"
+  - "app/core/pagination.py"
 ---
 
-# HTTP
+# HTTP layer
 
-- Register each router in `app/api/__init__.py`. Apply `/api/v1` once. Omit trailing slashes.
-- Declare status and response model. Return `APIResponse[T]`. Add keys to `app/core/errors.py`.
-  Keep exception handlers, tests and OpenAPI consistent.
-- Use `RequestSchema` for body and query models. Unknown fields return 422. Bound input sizes.
-  Use `T | MISSING = MISSING` for partial updates. Allow `None` only for clearable fields.
-- Authenticate with a dependency. Register it in `tests/architecture/test_route_inventory.py`.
-  Justify public features in `tests/architecture/public.py`. See [access](../../references/auth-and-tenancy.md).
-- Routes call services. Keep blocking work out of async code. Use plain `def` for a fully synchronous handler.
-  Validate input before locking or doing expensive work.
+Routes live beside their feature. Use explicit full paths without trailing slashes; apply
+`/api/v1` once in `app/api/__init__.py`. Declare response_model and status_code.
+
+Use async routes. Never call blocking code directly in them. A route enqueues work through a
+service that commits and then awaits an async `enqueue_*` helper.
+
+Use `RequestSchema` from `app/core/requests.py` for body and query models. The route inventory
+gate rejects models that ignore unknown fields. Validate input before you lock a row.
+`AsyncDb` in `app/core/dependencies.py` uses function scope. Load all data before returning.
+Keep the error models in `app/core/responses.py` in sync with exception handlers and OpenAPI.
+
+Pydantic validates request shape. A PATCH schema types each field as `T | MISSING = MISSING`
+(`from pydantic import MISSING`). `model_dump()` leaves out the fields that the request does not
+send. Add `| None` only to a field that the client can clear.
+
+Feature `dependencies.py` loads resources and checks HTTP identity/access. Reuse annotated
+dependencies for each resource; pass the loaded object to services instead of fetching it
+again. The import gate lets dependencies load from a repository. Routes call services.
+
+Routes construct services with the injected `AsyncDb` session. Services themselves take a plain
+`AsyncSession`, so they work in HTTP, workers and direct tests without FastAPI annotations.
+Return domain objects under `{"data": result}` with optional `MESSAGES` keys. Response schemas
+use `from_attributes=True` for ORM entities. Load required relationships before serialization.
+
+Routes take `Annotated[Pagination, Query()]`, a FastAPI query parameter model.
+Pagination defaults: page=1, page_size=10, max page_size=100. Return items, page, page_size,
+total_count, total_pages. Preserve totals on empty out-of-range pages. Use a deterministic order
+with a unique tie-breaker. For deep lists use `CursorPagination`, a composite index and one
+extra row to compute `has_more`. Return `next_cursor` only when there is another page. A count query is clearer than a window count that disappears on empty pages.
+
+Add auth dependencies to `AUTH_DEPENDENCIES` in `tests/architecture/test_route_inventory.py`.
+Each public feature needs a reason in `tests/architecture/public.py`.
+
+Register AI endpoints only when the extra is installed. Keep core CRUD independent of
+optional worker/model imports. CORS is configured explicitly via CORS_ORIGINS.
