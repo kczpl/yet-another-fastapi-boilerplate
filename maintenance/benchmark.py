@@ -62,7 +62,7 @@ def measure() -> dict[str, float]:
         runs = [json.loads(command(f"{env}/bin/python", "-m", "maintenance.benchmark", "--sample")) for _ in range(3)]
     result = {key: round(median(run[key] for run in runs), 2) for key in runs[0]}
     start = perf_counter()
-    command("just", "test", "-q")
+    subprocess.run(["just", "test", "-q"], stdout=sys.stderr, check=True)  # noqa: S607 — fixed project recipe
     result["test_s"] = round(perf_counter() - start, 2)
     return result
 
