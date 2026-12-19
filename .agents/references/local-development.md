@@ -36,7 +36,6 @@ volumes under the old Compose project name. Use `just urls` to see the new addre
 | `just ps` | Shows the state of the containers. |
 | `just logs api` | Prints the last 200 log lines of a service and stops. Add `-f` only to follow them. |
 | `just metrics` | Summarizes HTTP status counts, latency and SQL work by route in the last 1,000 API log lines. |
-| `just seed` | Loads the demo data into an empty database. Safe to run again. |
 | `just down` | Stops all services of this checkout, also the test database and the workers. Keeps the data. |
 
 The api container reloads on a change in `app/`. The workers do not reload: run

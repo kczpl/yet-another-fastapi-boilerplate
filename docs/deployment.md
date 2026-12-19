@@ -122,8 +122,7 @@ CSP blocks the CDN assets of `/docs`. Add one when the API serves no HTML.
 
 ## Access
 
-The example routes are public. Add authentication for your product: identity and access checks
-in dependencies, business invariants in services. See
+Check identity and access in dependencies. Enforce business rules in services. See
 [authentication and tenancy](../.agents/references/auth-and-tenancy.md). CORS defaults to no
 origins; list the deployed frontend origins explicitly. Docs and OpenAPI are off outside
 development (`SHOW_DOCS` overrides).

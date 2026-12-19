@@ -11,8 +11,7 @@ from structlog.testing import capture_logs
 
 from app.core.errors import PublishUnavailableError
 from app.core.logger import bind_context, clear_context
-from app.workers import enqueue
-from app.workers.enqueue import _delay
+from app.workers import publisher
 from app.workers.registry import heartbeat_default_task
 
 
@@ -30,7 +29,7 @@ async def test_enqueue_publishes_in_a_publisher_thread_with_the_caller_context(m
     bind_context(request_id="req-1", user_id="local-only")
     try:
         with capture_logs(processors=[merge_contextvars]) as logs:
-            await _delay(heartbeat_default_task)
+            await publisher.publish(heartbeat_default_task)
     finally:
         clear_context()
 
@@ -67,7 +66,7 @@ async def test_cancelled_publisher_keeps_its_slot_until_thread_finishes(mock_cel
     release = threading.Event()
     loop = asyncio.get_running_loop()
     capacity = threading.BoundedSemaphore(1)
-    monkeypatch.setattr(enqueue, "_capacity", capacity)
+    monkeypatch.setattr(publisher, "_capacity", capacity)
 
     def publish(**kwargs):
         loop.call_soon_threadsafe(running.set)
@@ -75,14 +74,14 @@ async def test_cancelled_publisher_keeps_its_slot_until_thread_finishes(mock_cel
         return mock_celery.return_value
 
     mock_celery.side_effect = publish
-    job = asyncio.create_task(_delay(heartbeat_default_task))
+    job = asyncio.create_task(publisher.publish(heartbeat_default_task))
     try:
         await asyncio.wait_for(running.wait(), timeout=3)
         job.cancel()
         with pytest.raises(asyncio.CancelledError):
             await job
         with pytest.raises(PublishUnavailableError):
-            await _delay(heartbeat_default_task)
+            await publisher.publish(heartbeat_default_task)
         mock_celery.assert_called_once()
     finally:
         release.set()
@@ -90,11 +89,11 @@ async def test_cancelled_publisher_keeps_its_slot_until_thread_finishes(mock_cel
 
 
 async def test_publish_failure_frees_capacity_and_hides_broker_error(mock_celery, monkeypatch):
-    monkeypatch.setattr(enqueue, "_capacity", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(publisher, "_capacity", threading.BoundedSemaphore(1))
     mock_celery.side_effect = OperationalError("private-value")
     with capture_logs() as logs, pytest.raises(PublishUnavailableError):
-        await _delay(heartbeat_default_task)
+        await publisher.publish(heartbeat_default_task)
     assert logs[0]["event"] == "celery_publish_failed"
     assert "private-value" not in str(logs)
     mock_celery.side_effect = None
-    await _delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)

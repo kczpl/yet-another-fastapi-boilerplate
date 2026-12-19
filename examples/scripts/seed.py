@@ -2,14 +2,11 @@ import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import SessionLocal, engine
+from app.core.db import engine, session_scope
 from app.core.logger import log, setup_logging
-
-# demo:start
 from app.features.items import repository
 from app.features.items.services.create import CreateItemService
 
-# Demo rows for a manual check of the local app: `just seed`. Safe to run again.
 DEMO_ITEMS = (
     ("Welcome", "A first example item."),
     ("Quarterly report", "Revenue grew in the third quarter. Costs stayed flat."),
@@ -17,20 +14,17 @@ DEMO_ITEMS = (
 )
 
 
-# demo:end
 async def seed(db: AsyncSession) -> int:
-    # demo:start
     if not await repository.count_items(db):
         for name, description in DEMO_ITEMS:
             await CreateItemService(db).call(name=name, description=description)
         return len(DEMO_ITEMS)
-    # demo:end
     return 0
 
 
 async def main() -> None:
     try:
-        async with SessionLocal() as db:
+        async with session_scope() as db:
             created = await seed(db)
     finally:
         await engine.dispose()

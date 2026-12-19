@@ -11,9 +11,12 @@ def _publish_calls(source: str) -> list[int]:
     return [
         node.lineno
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"delay", "apply_async", "send_task"}
+        if (isinstance(node, ast.Import | ast.ImportFrom) and "app.workers.publisher" in imported_modules(node))
+        or (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"delay", "apply_async", "send_task"}
+        )
     ]
 
 
@@ -32,9 +35,11 @@ def _feature_imports(source: str) -> list[int]:
         ("summarize_item_task.delay(item_id)", [1]),
         ("task.apply_async((item_id,), {})", [1]),
         ('celery.send_task("tasks.report")', [1]),
+        ("from app.workers import publisher as p", [1]),
+        ("from app.workers.publisher import publish", [1]),
         ("await enqueue_summarize_item(item_id)", []),
     ],
-    ids=["delay", "apply_async", "send_task", "helper"],
+    ids=["delay", "apply_async", "send_task", "publisher_module", "publisher_function", "helper"],
 )
 def test_finds_direct_publish_calls(source: str, expected: list[int]):
     assert _publish_calls(source) == expected
@@ -73,10 +78,14 @@ def test_workers_import_no_features_at_module_level():
 
 
 def _helper_problems(source: str) -> list[str]:
+    tree = ast.parse(source)
+    # A direct import binds the function before the test transaction guard can replace it.
+    if any("app.workers.publisher.publish" in imported_modules(node) for node in ast.walk(tree)):
+        return ["import the publisher module"]
     # A sync helper publishes on the event loop thread.
     public = [
         node
-        for node in ast.parse(source).body
+        for node in tree.body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not node.name.startswith("_")
     ]
     return [
@@ -90,15 +99,18 @@ def _helper_problems(source: str) -> list[str]:
     [
         ("def enqueue_report(report_id):\n    pass", ["enqueue_report: not async"]),
         ("async def publish_report(report_id):\n    pass", ["publish_report: name without enqueue_"]),
-        ("async def enqueue_report(report_id):\n    pass\ndef _delay(task):\n    pass", []),
+        ("from app.workers.publisher import publish", ["import the publisher module"]),
+        (
+            "from app.workers import publisher\nasync def enqueue_report(report_id):\n    pass\ndef _delay(task):\n    pass",
+            [],
+        ),
     ],
-    ids=["sync", "misnamed", "async_and_private"],
+    ids=["sync", "misnamed", "bound_publish", "async_and_private"],
 )
-def test_finds_sync_and_misnamed_helpers(source: str, expected: list[str]):
+def test_finds_unsafe_helpers(source: str, expected: list[str]):
     assert _helper_problems(source) == expected
 
 
 def test_public_enqueue_helpers_are_async():
-    assert _helper_problems(ENQUEUE_MODULE.read_text()) == [], (
-        "Make each public helper of enqueue.py async and name it enqueue_*. Start other names with _."
-    )
+    problems = _helper_problems(ENQUEUE_MODULE.read_text())
+    assert not problems, f"Use async enqueue_* helpers in app/workers/enqueue.py. Fix {problems}"

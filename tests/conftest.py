@@ -132,21 +132,21 @@ def mock_celery():
 
 @pytest.fixture(autouse=True)
 def guard_enqueue(transaction_guard: TransactionGuard):
-    # Each enqueue helper calls _delay on the event loop. apply_async runs in a publisher thread,
+    # Each enqueue helper calls publisher.publish on the event loop. apply_async runs in a publisher thread,
     # where the stack of the caller is gone.
     if find_spec("celery") is None:
         yield
         return
 
-    from app.workers import enqueue
+    from app.workers import publisher
 
-    delay = enqueue._delay
+    delay = publisher.publish
 
     async def guarded_delay(*args, **kwargs) -> None:
         transaction_guard.enqueued()
         await delay(*args, **kwargs)
 
-    with patch.object(enqueue, "_delay", guarded_delay):
+    with patch.object(publisher, "publish", guarded_delay):
         yield
 
 

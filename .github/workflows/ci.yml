@@ -52,6 +52,11 @@ jobs:
           else
             uv sync --locked --extra "$VARIANT"
           fi
+      - name: Test the empty template before loading its examples
+        if: hashFiles('maintenance/check.sh') != ''
+        run: |
+          uv run --no-sync pytest
+          git archive HEAD:examples | tar -x
       - name: Lint
         run: |
           uv run --no-sync ruff format --check

@@ -1,16 +1,23 @@
 # Start a standalone project
 
-Use the user’s branch or the selection table in AGENTS.md. Obtain a project name and a
-destination from the task. Use a lowercase name with digits and hyphens. Check that the
-destination is empty or absent. Never replace a project or delete a deployed migration.
+Choose the branch from AGENTS.md. Use a clean clone of that branch. Replace `main`, `orders`
+and the destination with the values for this task. Run in Bash and stop on the first failure.
 
-1. Use a clean checkout of the chosen branch or clone it in a temporary directory with `git clone --branch main --single-branch https://github.com/kczpl/yet-another-fastapi-boilerplate.git`.
-   Replace `main` with the selected branch. For unpublished branches use the local repository path as the source. Check `git branch --show-current`.
-2. From that clone run `just new orders /absolute/path/to/orders`. The command exports the
-   committed tree with `git archive`, removes the demo, sets the name, initializes a new repo
-   and runs setup and CI. Local environment files, logs, databases and Git history stay out of the export.
-3. In the new project read AGENTS.md and README.md. Check `git remote -v` is empty.
-   Start the server as documented, read `just urls` and check `/up` and `/ready`.
-   Stop the test server. Add the first feature and run `just ci`. Commit only when requested.
+```bash
+set -euo pipefail
+git clone --branch main --single-branch https://github.com/kczpl/yet-another-fastapi-boilerplate.git template
+mkdir orders
+git -C template archive HEAD | tar -x -C orders
+cd orders
+git init -b main
+just setup
+```
 
-If the command fails inspect the error and the new directory. Never retry into a nonempty directory.
+Use a new directory outside the clone. Never extract into an existing project. Git exports
+committed files and omits the examples, maintenance tools and template history.
+
+Read the new AGENTS.md. Run `just rules` with the target files. Set the project name in
+`pyproject.toml`, the API title in `app/core/http.py` and the headings in README.md and
+AGENTS.md. Remove the template selection instructions. Run `uv lock`, `just setup` and `just ci`.
+Follow the branch quickstart and check `/up` and `/ready`. Stop the test server.
+Add the first feature. Keep the new repository without a remote until the user specifies one.

@@ -57,10 +57,6 @@ urls:
   @echo "Postgres  localhost:${POSTGRES_PORT:-5432}  (test: ${POSTGRES_TEST_PORT:-5433})"
   @echo "Redis     localhost:${REDIS_PORT:-6379}  (workers profile)"
 
-# Load the demo data into an empty database. Safe to run again.
-seed:
-  uv run --no-sync python -m scripts.seed
-
 # Run the API on the host with auto-reload
 app:
   uv run --no-sync uvicorn app.main:app --reload --host 127.0.0.1 --port ${API_PORT:-8000}

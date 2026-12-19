@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import db
 from app.core.db import AppSession, on_commit, session_scope
-from app.workers import enqueue
+from app.workers import publisher
 from app.workers.registry import heartbeat_default_task
 from tests.factories.probe import Probe, ProbeFactory
 from tests.transaction_guard import ENQUEUE_BEFORE_COMMIT, ENQUEUE_BEFORE_COMMIT_ALLOWED, Finding, TransactionGuard
@@ -38,60 +38,60 @@ _create_probe.__code__ = _create_probe.__code__.replace(co_filename=str(APP_FILE
 async def flushed_write(db: AsyncSession, row_id: UUID) -> None:
     db.add(Probe(name="Queued"))
     await db.flush()
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def pending_add(db: AsyncSession, row_id: UUID) -> None:
     db.add(Probe(name="Queued"))
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def repository_write(db: AsyncSession, row_id: UUID) -> None:
     await _create_probe(db)
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def dirty_attribute(db: AsyncSession, row_id: UUID) -> None:
     row = await db.get(Probe, row_id)
     assert row is not None
     row.name = "Changed"
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def pending_delete(db: AsyncSession, row_id: UUID) -> None:
     await db.delete(await db.get_one(Probe, row_id))
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def raw_sql_write(db: AsyncSession, row_id: UUID) -> None:
     await db.execute(text("UPDATE transaction_probe SET name = 'Changed' WHERE id = :id"), {"id": row_id})
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def raw_sql_read(db: AsyncSession, row_id: UUID) -> None:
     await db.execute(text("SELECT name FROM transaction_probe WHERE id = :id"), {"id": row_id})
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def rolled_back_write(db: AsyncSession, row_id: UUID) -> None:
     db.add(Probe(name="Discarded"))
     await db.flush()
     await db.rollback()
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def row_lock(db: AsyncSession, row_id: UUID) -> None:
     await db.get_one(Probe, row_id, with_for_update=True)
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def enqueue_only(_db: AsyncSession, row_id: UUID) -> None:
-    await enqueue._delay(heartbeat_default_task)
+    await publisher.publish(heartbeat_default_task)
 
 
 async def queue_on_commit(db: AsyncSession, row_id: UUID) -> None:
     db.add(Probe(name="Queued"))
-    on_commit(db, enqueue._delay, heartbeat_default_task)
+    on_commit(db, publisher.publish, heartbeat_default_task)
     await db.commit()
 
 

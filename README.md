@@ -10,23 +10,19 @@ Use the branch from the request. Otherwise choose by the requirements.
 | `sqlite` | One host with local data and short writes. |
 | `full` | PostgreSQL, shared writes across replicas, Celery, Redis or Bedrock workers. |
 
-AI alone does not require a database. Read [new project](.agents/references/new-project.md).
-For changes to the templates read [maintenance](maintenance/README.md).
+In a template checkout, read the [new project guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
+or the [maintenance guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
+in the local .agents/references directory.
 
-Give an agent the repository URL, the goal and a destination. For example:
+Give an agent the repository URL, goal and destination.
 
 > Create ../parser from https://github.com/kczpl/yet-another-fastapi-boilerplate.
 > Build a stateless text parser. Follow AGENTS.md and run the checks.
 
-Or clone the selected branch and run `just new parser ../parser`.
-This branch includes the PostgreSQL items example, pagination, a demo worker and an optional AI endpoint.
-
-## List items
-
-- `GET /api/v1/items?page=1&page_size=50` returns numbered pages and exact totals.
-- `GET /api/v1/items/cursor?page_size=50` fetches one extra row to compute `has_more`.
-  Pass the returned `next_cursor` as `after` on the next call. Stop at `has_more=false`.
-  This endpoint skips the count. Both variants sort by descending creation time and ID.
+The application starts without feature routes or domain tables. The optional example in
+`examples/` adds item CRUD, pagination, a worker and an AI endpoint. Follow the maintenance
+guide to run it in a separate directory. After migration, `uv run --no-sync python -m scripts.seed`
+loads sample rows into the empty example database.
 
 ## Quickstart
 
@@ -101,7 +97,7 @@ Set `SENTRY_DSN` through deployment secrets in staging or production. `SENTRY_RE
 | Installation | Includes |
 |---|---|
 | `uv sync --locked` | API, PostgreSQL, development tools |
-| `uv sync --locked --extra workers` | Core + Celery/Redis worker and cron examples |
+| `uv sync --locked --extra workers` | Core + Celery workers, Redis and beat |
 | `uv sync --locked --extra ai` | Workers + Pydantic AI/Bedrock |
 
 `just` recipes use the installed environment (`uv run --no-sync`), so select an

@@ -19,6 +19,8 @@ def test_tasks_define_both_limits_with_room_for_cleanup():
     tasks = [
         task for task in celery.tasks.values() if isinstance(task, BaseTask) and not task.name.startswith("celery.")
     ]
+    for entry in celery.conf.beat_schedule.values():
+        assert entry["task"] in celery.tasks, f"Register the periodic task {entry['task']}."
     assert tasks, "Register tasks with @celery_task in the worker registry."
     for task in tasks:
         assert task.soft_time_limit is not None, f"Set soft_time_limit for {task.name}."

@@ -10,8 +10,9 @@ Use the branch from the request. Otherwise choose by the requirements.
 | `sqlite` | One host with local data and short writes. |
 | `full` | PostgreSQL, shared writes across replicas, Celery, Redis or Bedrock workers. |
 
-AI alone does not require a database. Read [new project](.agents/references/new-project.md).
-For changes to the templates read [maintenance](maintenance/README.md).
+In a template checkout, read the [new project guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/new-project.md)
+or the [maintenance guide](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/main/.agents/references/template-maintenance.md)
+in the local .agents/references directory.
 
 ## Work on this project
 
@@ -22,7 +23,7 @@ for agent guidance.
 1. Before editing run `just rules <files>` with every target, new files and the code under test.
    Read each listed rule. Repeat after compaction.
 2. Keep changes in `app/features/<domain>/`. Add only the files you use. Routes own HTTP and
-   call services. Register routers in `app/api/__init__.py` and errors in `app/core/errors.py`.
+   call services. Register routers in `app/api/__init__.py` and feature errors in `app/core/feature_errors.py`.
    Use `app.main.api` for overrides and OpenAPI. Serve `app.main.app`.
 3. Give every route an auth dependency or a reason in `tests/architecture/public.py`.
    Mirror features in `tests/features/`. Use `uuid.uuid7` for IDs.

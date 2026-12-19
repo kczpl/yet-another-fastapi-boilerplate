@@ -21,7 +21,7 @@ initialization.
 Feature code awaits the async `enqueue_*` helpers of `workers/enqueue.py` after the commit.
 A worker service does not commit, so it registers a follow-up task with `on_commit()`. The
 commit of `session_scope()` runs it.
-A Celery publish blocks, so the helpers use a bounded thread pool. On overload raise
+Await `publisher.publish(task, *args)` in each helper. It uses a bounded thread pool. On overload raise
 `PublishUnavailableError`. Keep a slot until the actual publish finishes. Tests reject
 `.delay()`, `.apply_async()` and `.send_task()` outside `app/workers/`.
 Task arguments are JSON values. The enqueue helper sends `str(item_id)`, and the task parses it

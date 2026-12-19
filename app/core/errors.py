@@ -1,8 +1,10 @@
+from app.core.feature_errors import FEATURE_ERRORS
+
 # Error registry: short snake_case key → "api.<feature>.<key>" i18n key.
 #
 # Every key passed to raise_not_found / raise_bad_request / etc. must be a short
-# literal registered here (never an f-string). Add a "### Feature ###" section per
-# domain. Enforced twice: APIException rejects unregistered keys at raise time, and
+# literal registered here (never an f-string). Add feature keys in feature_errors.py.
+# Enforced twice: APIException rejects unregistered keys at raise time, and
 # tests/core/test_error_registry.py scans app/ for raise_* calls to catch typos in CI.
 ERRORS = {
     ### General ###
@@ -20,9 +22,7 @@ ERRORS = {
     "file_too_large": "api.general.file_too_large",
     "rate_limit_exceeded": "api.general.rate_limit_exceeded",
     "ip_blocked": "api.general.ip_blocked",
-    # demo:start
-    "item_not_found": "api.items.item_not_found",
-    # demo:end
+    **FEATURE_ERRORS,
 }
 
 

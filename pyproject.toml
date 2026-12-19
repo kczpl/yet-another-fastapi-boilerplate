@@ -39,6 +39,7 @@ dev = [
 ]
 
 [tool.ruff]
+src = [".", "examples"]
 line-length = 120
 
 [tool.ruff.lint]
@@ -50,13 +51,14 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests assert and build their own sessions and engines. Scripts are command-line tools.
 "tests/**" = ["S101", "TID251"]
+"examples/tests/**" = ["S101", "TID251"]
 "scripts/**" = ["TID251"]
 "app/core/exceptions.py" = ["N818"]  # APIException mirrors HTTPException naming
 # Each wrapper below is the one module that may use its banned API.
 "app/core/db.py" = ["TID251"]
 "app/core/logger.py" = ["TID251"]
 "app/core/agents.py" = ["TID251"]
-"app/workers/registry.py" = ["TID251"]
+"app/workers/tasks.py" = ["TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # The import direction test reads absolute imports only.
@@ -82,7 +84,7 @@ known-third-party = ["alembic"]
 # Cognitive complexity gate (SonarSource metric): `just complexity`. Functions
 # above the limit fail CI — split them instead of raising the limit.
 [tool.complexipy]
-paths = ["app", "tests", "alembic", "scripts", ".agents", "maintenance"]
+paths = [".", ".agents"]
 max-complexity-allowed = 10
 
 [tool.ty.environment]
