@@ -1,7 +1,6 @@
 ---
 paths:
   - "app/**/*.py"
-  - "alembic/**/*.py"
   - "scripts/**/*.py"
 ---
 
@@ -14,8 +13,6 @@ paths:
 - Keep short workflows inline. Extract a private helper only for a repeated or complex step.
 - Do not add a generic repository, a dependency container or a base class without a use case.
 - Use `uv` and the selected `.venv`. `just` runs the tools with `uv run --no-sync`.
-- Put imports at the module top. Exceptions: optional integrations, and deferred imports in
-  Celery task bodies (do not import services or network clients before the fork).
 - In `async def`, never call blocking I/O or CPU-heavy work. Use an async client or
   `await asyncio.to_thread(...)`. The async gate checks blocking clients and `asyncio.run()`.
 
@@ -23,7 +20,7 @@ paths:
 
 Ruff checks the style and common mistakes. ty checks all modules with all extras installed.
 Complexipy keeps the cognitive complexity at 10 or less per function in `app/`, `tests/` and
-`alembic/`. Use early returns and direct logic. Do not hide complexity with suppressions or tiny
+`scripts/`. Use early returns and direct logic. Do not hide complexity with suppressions or tiny
 helpers. A low score alone does not make the code readable.
 
 Use ORM entities, dataclasses or TypedDict for domain results. Pydantic validates HTTP input and
@@ -33,8 +30,6 @@ before FastAPI validates the response again.
 ## Project gates
 
 `just gates` runs the strict Ruff checks and `tests/architecture/` without a database.
-Each ban names its wrapper: `get_db` or `session_scope()`, `log`, `get_model()` and
-`@celery_task(...)`. A new wrapper of a library gets a `banned-api` entry in `pyproject.toml`.
 Read [gates](../../references/gates.md) before you add or change a gate.
 
 ## Errors and responses
@@ -79,8 +74,8 @@ names and suffixes in `log.*` and `bind_context` calls. Structlog writes JSON ou
 
 ## Probes
 
-`/up` is the liveness probe: it makes no database call. `/ready` is the readiness probe: it runs
-`SELECT 1` and returns 503 on error or timeout. Point a restart check at `/up` only, so that a
+`/up` is the liveness probe: it makes no database call. `/ready` checks whether the process can serve traffic.
+Check required resources there. Return 503 on failure. Point a restart check at `/up` only, so that a
 database outage does not restart each process. Both probes skip the log and the rate limit.
 
 ## Time
@@ -92,6 +87,6 @@ midnight for a business in another zone. Convert with the zone of the business, 
 
 ## Settings
 
-Settings in `app/core/config.py` keep explicit values, also an empty CORS list and a zero pool
-overflow. Configure the real origins and the pool size per process. Do not add placeholder
+Settings in `app/core/config.py` keep explicit values, also an empty CORS list.
+Configure real origins. Do not add placeholder
 production domains.

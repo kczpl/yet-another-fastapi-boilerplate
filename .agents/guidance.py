@@ -152,7 +152,9 @@ def _code_references(path: Path) -> list[str]:
 
 def just_recipes(root: Path) -> set[str]:
     names = set()
-    for line in (root / "justfile").read_text().splitlines():
+    paths = [root / "justfile", root / "branch.just", root / "maintenance/recipes.just"]
+    lines = (line for path in paths if path.is_file() for line in path.read_text().splitlines())
+    for line in lines:
         match = RECIPE.match(line)
         if match and not line.startswith(("set ", "export ")) and ":" in line:
             names.add(match.group(1))

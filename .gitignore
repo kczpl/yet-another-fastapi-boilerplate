@@ -34,3 +34,10 @@ scripts/requests/
 .claude/
 .codex/
 .agents/temp/
+
+.logs/
+data/
+backups/
+*.sqlite3*
+.env.*
+!.env.example

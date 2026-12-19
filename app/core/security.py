@@ -11,10 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.db import QueryStats, query_stats
 from app.core.dependencies import api_config
 from app.core.exceptions import APIException, error_response
 from app.core.logger import bind_context, clear_context, log
+from app.core.stats import QueryStats, query_stats
 
 MAX_REQUEST_SIZE = 10 * 1024 * 1024  # 10MB
 # Liveness and readiness probes: no request log and no rate limit.

@@ -6,7 +6,6 @@
 # tests/core/test_error_registry.py scans app/ for raise_* calls to catch typos in CI.
 ERRORS = {
     ### General ###
-    "publish_unavailable": "api.general.publish_unavailable",
     "server_error": "api.general.internal_server_error",
     "invalid_request_data": "api.general.invalid_request_data",
     "required_parameter_missing": "api.general.required_parameter_missing",
@@ -20,10 +19,4 @@ ERRORS = {
     "file_too_large": "api.general.file_too_large",
     "rate_limit_exceeded": "api.general.rate_limit_exceeded",
     "ip_blocked": "api.general.ip_blocked",
-    ### Items (example feature) ###
-    "item_not_found": "api.items.item_not_found",
 }
-
-
-class PublishUnavailableError(Exception):
-    """The broker did not confirm publication or all publisher slots are in use."""

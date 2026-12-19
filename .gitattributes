@@ -1,0 +1,9 @@
+/maintenance export-ignore
+/.gitattributes export-ignore
+/.agents/references/new-project.md export-ignore
+/.env export-ignore
+/.logs export-ignore
+/data export-ignore
+/backups export-ignore
+/.agents/temp export-ignore
+*.sqlite3* export-ignore

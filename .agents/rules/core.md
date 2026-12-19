@@ -32,7 +32,7 @@ the check for each step before you start.
 `pytest`. Run it after each finished unit of work: a feature slice, before a commit and before a
 PR. Run `just gates` after each edit.
 
-- ty covers `tests/` too. The complexity check covers `tests/` and `alembic/`.
+- ty covers `tests/` too. The complexity check covers the application and the tests.
 - Never make a check pass by silencing it. A `# ty: ignore`, a deleted assertion or a narrowed
   test hides the defect. When a suppression is the correct fix, give the reason on the same line.
 - ty reads only `# ty: ignore[<rule>]` with a rule name. It ignores `# type: ignore`. A stale

@@ -1,6 +1,5 @@
 import argparse
 import fcntl
-import re
 import socket
 import subprocess
 import sys
@@ -8,14 +7,9 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-# Gives each checkout (also each git worktree) its own slot: a Compose project name and host
-# ports. Parallel agents in worktrees then do not share containers, ports or a test database.
-# `--check` changes nothing. It fails when another checkout of the repository holds the same slot.
 ROOT = Path(__file__).resolve().parents[1]
-BASE_PORTS = {"API_PORT": 8000, "POSTGRES_PORT": 5432, "POSTGRES_TEST_PORT": 5433, "REDIS_PORT": 6379}
 PORT_STEP = 10
 MAX_SLOT = 50
-LOCAL_URL = re.compile(r"(@|//)(localhost|127\.0\.0\.1):\d+")
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -61,7 +55,7 @@ def port_is_free(port: int) -> bool:
 
 
 def slot_ports(slot: int) -> dict[str, int]:
-    return {name: port + slot * PORT_STEP for name, port in BASE_PORTS.items()}
+    return {"API_PORT": 8000 + slot * PORT_STEP}
 
 
 def choose_slot(taken: set[int], is_free: Callable[[int], bool]) -> int:
@@ -69,27 +63,12 @@ def choose_slot(taken: set[int], is_free: Callable[[int], bool]) -> int:
     for slot in range(MAX_SLOT):
         if slot not in taken and all(is_free(port) for port in slot_ports(slot).values()):
             return slot
-    raise SystemExit(f"No free slot below {MAX_SLOT}. Run `just down` in unused worktrees.")
+    raise SystemExit(f"No free slot below {MAX_SLOT}. Stop unused servers.")
 
 
 def keeps_slot(current: Path, slot: int, others: dict[Path, int], main: Path) -> bool:
     # A copied .env carries the slot of its source. The main worktree keeps a shared slot.
     return current == main or slot not in others.values()
-
-
-def project_name(main: Path, slot: int) -> str:
-    base = re.sub(r"[^a-z0-9_-]", "-", main.name.lower()).strip("-") or "app"
-    return base if slot == 0 else f"{base}-slot{slot}"
-
-
-def slot_values(env: dict[str, str], main: Path, slot: int) -> dict[str, str]:
-    ports = slot_ports(slot)
-    values = {"SLOT": str(slot), "COMPOSE_PROJECT_NAME": project_name(main, slot)}
-    values |= {name: str(port) for name, port in ports.items()}
-    for name, port_name in (("DATABASE_URL", "POSTGRES_PORT"), ("REDIS_URL", "REDIS_PORT")):
-        if name in env:
-            values[name] = LOCAL_URL.sub(rf"\g<1>\g<2>:{ports[port_name]}", env[name])
-    return values
 
 
 def write_env(path: Path, values: dict[str, str]) -> None:
@@ -125,7 +104,7 @@ def setup(root: Path, is_free: Callable[[int], bool] = port_is_free, *, reassign
             slot = choose_slot({slot, *others.values()}, is_free)
         elif "SLOT" not in env or not keeps_slot(root, slot, others, main):
             slot = choose_slot(set(others.values()), is_free)
-        write_env(env_path, slot_values(env, main, slot))
+        write_env(env_path, {"SLOT": str(slot), "API_PORT": str(slot_ports(slot)["API_PORT"])})
     ports = ", ".join(f"{name}={port}" for name, port in slot_ports(slot).items())
     return f"Slot {slot}: {ports}"
 
@@ -139,7 +118,7 @@ def check(root: Path) -> str | None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Give this checkout its own Compose slot.")
+    parser = argparse.ArgumentParser(description="Give this checkout its own port.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reassign", action="store_true")
     mode.add_argument("--check", action="store_true", help="fail when another checkout uses the same slot")

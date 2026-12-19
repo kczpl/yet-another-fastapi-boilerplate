@@ -21,6 +21,7 @@ HTTP_IMPORTS = (
     "fastapi",
     "starlette",
     "app.core.dependencies",
+    "app.core.http",
     "app.core.requests",
     "app.core.responses",
     "app.core.pagination",

@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncIterable, Sequence
 from ipaddress import ip_network
 from uuid import UUID
@@ -7,15 +6,13 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import BaseModel
-from sqlalchemy import text
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 
 from app.core import security
-from app.core.db import engine
-from app.core.dependencies import AsyncDb, api_config
+from app.core.dependencies import api_config
 from app.core.exceptions import setup_exception_handlers
 from app.core.security import (
     MAX_REQUEST_SIZE,
@@ -164,27 +161,6 @@ class TestLoggingMiddleware:
             ("/v1/objects/{key}", 422, "validation_error"),
             ("unmatched", 404, "not_found"),
         ]
-
-    async def test_concurrent_requests_have_separate_sql_counts(self):
-        app = FastAPI()
-
-        @app.get("/queries/{count}")
-        async def queries(count: int, db: AsyncDb) -> None:
-            for _ in range(count):
-                await db.execute(text("SELECT 1"))
-
-        secured = setup_security_middleware(app)
-        try:
-            with capture_logs(processors=[merge_contextvars]) as logs:
-                await asyncio.gather(
-                    _get(secured, "/queries/1", **{"X-Request-ID": "first"}),
-                    _get(secured, "/queries/3", **{"X-Request-ID": "second"}),
-                )
-        finally:
-            await engine.dispose()
-        assert {entry["request_id"]: entry["db_queries"] for entry in logs} == {"first": 1, "second": 3}
-        assert all(entry["db_ms"] >= entry["db_slowest_query_ms"] > 0 for entry in logs)
-        assert all(entry["db_pool_wait_ms"] > 0 for entry in logs)
 
     @pytest.mark.parametrize("path", ["/up", "/ready"])
     async def test_probe_is_not_logged(self, path: str):

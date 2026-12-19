@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from app.core.requests import RequestSchema
 from app.main import api
+from tests.architecture.public import AI_ROUTES, FEATURE_ROUTES
 
 # The dependencies that authenticate a request. Add the auth dependency of your product here.
 AUTH_DEPENDENCIES: set[Callable[..., Any]] = set()
@@ -17,16 +18,8 @@ AUTH_DEPENDENCIES: set[Callable[..., Any]] = set()
 PUBLIC_ROUTES = {
     ("GET", "/up"): "Liveness probe.",
     ("GET", "/ready"): "Readiness probe.",
-    ("POST", "/api/v1/items"): "Example CRUD. Add authentication for your product.",
-    ("GET", "/api/v1/items"): "Example CRUD. Add authentication for your product.",
-    ("GET", "/api/v1/items/cursor"): "Cursor pagination example. Add authentication for your product.",
-    ("GET", "/api/v1/items/{item_id}"): "Example CRUD. Add authentication for your product.",
-    ("PATCH", "/api/v1/items/{item_id}"): "Example CRUD. Add authentication for your product.",
-    ("DELETE", "/api/v1/items/{item_id}"): "Example CRUD. Add authentication for your product.",
-    ("POST", "/api/v1/items/{item_id}/summarize"): "Example AI route. Add authentication for your product.",
+    **FEATURE_ROUTES,
 }
-# Routes that exist only with an optional extra.
-AI_ROUTES = {("POST", "/api/v1/items/{item_id}/summarize")}
 
 
 def _dependency_calls(dependant: Dependant) -> set[Callable[..., Any] | None]:

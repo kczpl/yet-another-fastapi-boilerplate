@@ -7,3 +7,10 @@ tests
 *.pyc
 .env
 .DS_Store
+
+.logs/
+data/
+backups/
+*.sqlite3*
+.env.*
+!.env.example
