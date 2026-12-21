@@ -56,6 +56,8 @@ def _has_unflushed_changes(session: Session) -> bool:
 
 
 def _is_write(state: ORMExecuteState) -> bool:
+    # The guard reads only the first word of raw SQL. It misses WITH ... INSERT, a write after a comment,
+    # TRUNCATE and COPY.
     if isinstance(state.statement, TextClause):
-        return state.statement.text.lstrip().lower().startswith(("insert", "update", "delete"))
+        return state.statement.text.lstrip().lower().startswith(("insert", "update", "delete", "merge"))
     return state.is_insert or state.is_update or state.is_delete

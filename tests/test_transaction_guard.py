@@ -40,6 +40,15 @@ async def raw_update(db: AsyncSession, row: Probe) -> None:
     await db.execute(text("UPDATE transaction_probe SET name = 'Changed'"))
 
 
+async def raw_merge(db: AsyncSession, row: Probe) -> None:
+    await db.execute(
+        text(
+            "MERGE INTO transaction_probe USING (SELECT 1) AS source ON true "
+            "WHEN MATCHED THEN UPDATE SET name = 'Changed'"
+        )
+    )
+
+
 async def committed_add(db: AsyncSession, row: Probe) -> None:
     await flushed_add(db, row)
     await db.commit()
@@ -65,6 +74,7 @@ async def row_lock(db: AsyncSession, row: Probe) -> None:
         (flushed_add, False),
         (orm_update, False),
         (raw_update, False),
+        (raw_merge, False),
         (committed_add, True),
         (discarded_add, True),
         (row_lock, True),
