@@ -6,10 +6,10 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     # core
-    "fastapi>=0.162.0",
-    "uvicorn>=0.54.0",
-    "pydantic>=2.14.1",
-    "pydantic-settings>=2.16.1",
+    "fastapi>=0.168.0",
+    "uvicorn>=0.56.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
     # observability
     # "sentry-sdk>=3.1.0,<4",
     "structlog>=26.1.0",
@@ -17,12 +17,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "complexipy>=8.2.0",
-    "httpx>=0.28.1",
-    "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.1",
-    "ruff>=0.17.2",
-    "ty>=1.0.0",
+    "complexipy>=9.0.0",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
 ]
 
 [tool.ruff]
