@@ -33,4 +33,4 @@ See [local development](.agents/references/local-development.md) and [deployment
 ## Enable Sentry
 
 Uncomment the SDK in `pyproject.toml`, settings, client, startup call and test override.
-Run `uv lock`, `just setup` and `just ci`. Supply a DSN only in staging or production.
+Run `uv lock`, `just setup`, `just ruff` and `just ci`. Supply a DSN only in staging or production.

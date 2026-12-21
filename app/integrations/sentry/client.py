@@ -1,80 +1,34 @@
-# import logging
-# import re
-# from collections.abc import Iterator
-
 # import sentry_sdk
-# from sentry_sdk.integrations.logging import LoggingIntegration
 
 # from app.core.config import settings
 
-# # Substring match against lowercased keys — covers headers, cookies, body fields,
-# # and local variable names captured in stack frames.
-# _SENSITIVE_KEY_PATTERN = re.compile(
-#     r"authorization|cookie|session|password|passwd|secret|token|api[_-]?key|"
-#     r"private[_-]?key|jwt|otp|dsn|x-api-key|x-auth-token",
-#     re.IGNORECASE,
-# )
-# _REDACTED = "[Filtered]"
-# _SERVER_ERRORS = {*range(500, 600)}
 
-
-# def _scrub(value):
-#     # Recursively replaces values under sensitive keys; other values pass through.
-#     if isinstance(value, dict):
-#         return {key: _scrub_field(key, item) for key, item in value.items()}
-#     if isinstance(value, list):
-#         return [_scrub(item) for item in value]
-#     return value
-
-
-# def _scrub_field(key: str, value):
-#     return _REDACTED if _SENSITIVE_KEY_PATTERN.search(key) else _scrub(value)
-
-
-# def _stack_frames(event) -> Iterator[dict]:
-#     for exception in event.get("exception", {}).get("values") or []:
-#         yield from exception.get("stacktrace", {}).get("frames") or []
-
-
-# def _scrub_event(event, _hint):
-#     for key in ("request", "extra"):
-#         if key in event:
-#             event[key] = _scrub(event[key])
-#     for frame in _stack_frames(event):
-#         if "vars" in frame:
-#             frame["vars"] = _scrub(frame["vars"])
+# def _drop_messages(event, _hint):
+#     # An exception message can contain user input, model output or the values of a failed SQL statement.
+#     for error in event.get("exception", {}).get("values", []):
+#         error.pop("value", None)
 #     return event
 
 
 # def init_sentry() -> None:
-#     if not (settings.is_production or settings.is_staging):
+#     if settings.is_development or not settings.SENTRY_DSN:
 #         return
-#     if not settings.SENTRY_DSN:
-#         return
-
-#     from sentry_sdk.integrations.fastapi import FastApiIntegration
-#     from sentry_sdk.integrations.starlette import StarletteIntegration
-
-#     production = settings.is_production
 #     sentry_sdk.init(
 #         dsn=settings.SENTRY_DSN,
 #         environment=settings.ENVIRONMENT,
 #         release=settings.SENTRY_RELEASE or f"backend@{settings.VERSION}",
-#         traces_sample_rate=0.1 if production else 0.05,
-#         profiles_sample_rate=0.1 if production else 0.05,
-#         attach_stacktrace=True,
-#         # local variables in tracebacks can leak request bodies, tokens, decrypted
-#         # values; keep them off in shared environments.
-#         include_local_variables=False,
-#         max_request_body_size="never",
-#         send_default_pii=False,
-#         before_send=_scrub_event,
-#         integrations=[
-#             StarletteIntegration(transaction_style="endpoint", failed_request_status_codes=_SERVER_ERRORS),
-#             FastApiIntegration(transaction_style="endpoint", failed_request_status_codes=_SERVER_ERRORS),
-#             # Real exceptions are captured by the framework integrations from the raised
-#             # exception (better grouping than synthesizing an issue from a log line).
-#             LoggingIntegration(level=logging.INFO, event_level=None),
-#         ],
-#         ignore_errors=[KeyboardInterrupt, SystemExit],
+#         traces_sample_rate=0.1,
+#         before_send=_drop_messages,
+#         # By default the SDK sends bodies, prompts, query values and local variables.
+#         data_collection={
+#             "user_info": False,
+#             "cookies": {"mode": "off"},
+#             "url_query_params": {"mode": "off"},
+#             "http_bodies": [],
+#             "gen_ai": {"inputs": False, "outputs": False},
+#             "mcp": {"inputs": False, "outputs": False},
+#             "database_query_data": False,
+#             "queues": False,
+#             "stack_frame_variables": False,
+#         },
 #     )
