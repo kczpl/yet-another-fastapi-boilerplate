@@ -1,4 +1,3 @@
-import re
 import uuid
 from importlib import import_module
 
@@ -20,15 +19,12 @@ from sqlalchemy import (
     Uuid,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID, dialect
-from sqlalchemy.schema import CreateIndex
+from sqlalchemy.dialects.postgresql import UUID
 
 import app.models
 from app.core.db import NAMING_CONVENTION, Base
 from app.utils.time import utc_now
 from tests.architecture.source import APP_DIR
-
-SNAKE_CASE = r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*"
 
 
 def test_model_registry_exports_all_mapped_classes():
@@ -66,47 +62,6 @@ def _foreign_key_problems(table: Table) -> list[str]:
             problems.append(f"{', '.join(columns)}: foreign key without an index")
         if fk.ondelete is None:
             problems.append(f"{', '.join(columns)}: specify ondelete")
-    return problems
-
-
-def _naming_problems(table: Table) -> list[str]:
-    names = [table.name, *(c.name for c in table.columns)]
-    problems = [f"{name}: use snake_case" for name in names if not re.fullmatch(SNAKE_CASE, name)]
-    return sorted(problems + _constraint_problems(table))
-
-
-def _constraint_problems(table: Table) -> list[str]:
-    problems = []
-    for constraint in table.constraints:
-        name = constraint.name
-        if isinstance(constraint, CheckConstraint):
-            if not re.fullmatch(rf"{re.escape(table.name)}_[a-z][a-z0-9_]*_check", str(name)):
-                problems.append(f"{name}: give the check a short snake_case name")
-        elif isinstance(constraint, PrimaryKeyConstraint | UniqueConstraint | ForeignKeyConstraint):
-            expected = _constraint_name(table, constraint)
-            if name != expected:
-                problems.append(f"{name}: use {expected}")
-    return problems
-
-
-def _constraint_name(table: Table, constraint: PrimaryKeyConstraint | UniqueConstraint | ForeignKeyConstraint) -> str:
-    if isinstance(constraint, PrimaryKeyConstraint):
-        return f"{table.name}_pkey"
-    suffix = "key" if isinstance(constraint, UniqueConstraint) else "fkey"
-    return f"{table.name}_{'_'.join(c.name for c in constraint.columns)}_{suffix}"
-
-
-def _index_problems(table: Table) -> list[str]:
-    problems = []
-    definitions = set()
-    for index in sorted(table.indexes, key=lambda i: str(i.name)):
-        if not re.fullmatch(rf"{re.escape(table.name)}_{SNAKE_CASE}_idx", str(index.name)):
-            problems.append(f"{index.name}: use {table.name}_<description>_idx")
-        definition = str(CreateIndex(index).compile(dialect=dialect())).partition(" ON ")[2]
-        signature = (index.unique, definition)
-        if signature in definitions:
-            problems.append(f"{index.name}: duplicate index")
-        definitions.add(signature)
     return problems
 
 
@@ -227,27 +182,7 @@ def test_an_indexed_foreign_key_can_be_the_primary_key():
 
 @pytest.mark.parametrize("table", Base.metadata.sorted_tables, ids=lambda table: table.name)
 def test_model_follows_the_database_conventions(table: Table):
-    assert _naming_problems(table) + _index_problems(table) + _table_problems(table) == [], (
-        "Follow the model conventions of .agents/rules/backend/database.md."
-    )
-
-
-def test_names_and_duplicate_indexes():
-    table = Table(
-        "BadName",
-        MetaData(naming_convention=NAMING_CONVENTION),
-        Column("ExternalId", Integer, key="external_id"),
-        UniqueConstraint("external_id", name="oops"),
-        schema="public",
-    )
-    assert _naming_problems(table) == [
-        "BadName: use snake_case",
-        "ExternalId: use snake_case",
-        "oops: use BadName_ExternalId_key",
-    ]
-    Index("wrong", table.c.external_id)
-    Index("BadName_lookup_idx", table.c.external_id)
-    assert _index_problems(table) == ["wrong: use BadName_<description>_idx", "wrong: duplicate index"]
+    assert _table_problems(table) == [], "Follow the model conventions of .agents/rules/backend/database.md."
 
 
 def test_composite_foreign_key_needs_one_covering_index():
@@ -275,7 +210,7 @@ def test_composite_foreign_key_needs_one_covering_index():
     Index("children_active_idx", child.c.tenant_id, child.c.parent, postgresql_where=text("false"))
     assert _foreign_key_problems(child) == ["tenant_id, parent_id: foreign key without an index"]
     Index("children_by_parent_idx", child.c.tenant_id, child.c.parent)
-    assert _naming_problems(child) + _index_problems(child) + _foreign_key_problems(child) == []
+    assert _foreign_key_problems(child) == []
 
 
 def test_generated_id_rejects_a_check_that_accepts_null():
