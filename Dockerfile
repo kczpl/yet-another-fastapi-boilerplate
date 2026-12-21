@@ -1,6 +1,6 @@
 FROM python:3.14-slim AS build
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/
 
 # Copy mode: the cache mount is not in the final image. Bytecode makes the start faster.
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=0

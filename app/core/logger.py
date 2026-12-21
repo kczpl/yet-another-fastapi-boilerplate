@@ -11,9 +11,17 @@ from app.core.config import settings
 
 def _traceback(exc_info: ExcInfo) -> str:
     # An exception message can contain user input or the values of a failed SQL statement.
-    error, _, trace = exc_info
-    frames = [f"{frame.filename}:{frame.lineno} in {frame.name}" for frame in traceback.extract_tb(trace)]
-    return "\n".join([error.__name__, *frames])
+    return "\n".join(_error_lines(traceback.TracebackException(*exc_info, lookup_lines=False)))
+
+
+def _error_lines(error: traceback.TracebackException) -> list[str]:
+    lines = [error.exc_type_str, *(f"{frame.filename}:{frame.lineno} in {frame.name}" for frame in error.stack)]
+    context = None if error.__suppress_context__ else error.__context__
+    if cause := error.__cause__ or context:
+        lines += ["Caused by:", *_error_lines(cause)]
+    for member in error.exceptions or []:
+        lines += ["Contains:", *_error_lines(member)]
+    return lines
 
 
 def _safe_task_log(_logger, _name, event_dict):

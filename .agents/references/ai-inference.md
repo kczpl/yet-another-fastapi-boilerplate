@@ -22,9 +22,10 @@ In a [disposable example export](https://github.com/kczpl/yet-another-fastapi-bo
 from `main`, run `just app`. Send `{"features":[1,0]}` to `POST /api/v1/predict`.
 The fixed logistic model returns about `0.8808`. Both inputs must be in [-1, 1].
 
-The default CPU path uses the standard library. On a compatible NVIDIA host,
-run `INFERENCE_DEVICE=cuda uv run --no-sync --with torch --with numpy uvicorn app.main:app`
-instead. This temporary install leaves project dependencies unchanged. Test the GPU path with
+The default CPU path uses the standard library. On a compatible NVIDIA host run
+`INFERENCE_DEVICE=cuda uv run --no-sync --with torch --with numpy python -m uvicorn app.main:app`
+instead. Keep `python -m`: the plain `uvicorn` command cannot import the temporary packages.
+The project dependencies do not change. Test the GPU path with
 `INFERENCE_DEVICE=cuda uv run --no-sync --with torch --with numpy python -m pytest -q tests/features/inference -k warm`.
 
 Each process warms the model once, runs one job and queues up to two. A full queue or a

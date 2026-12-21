@@ -91,8 +91,6 @@ The SDK dependency and code are commented out. Even with `--all-extras`, setting
 2. Remove one comment prefix from each line in `app/integrations/sentry/client.py`.
 3. Uncomment the `init_sentry` import and call in `app/main.py` and, for workers, in
    `app/workers/celery.py`. Restore the `SENTRY_DSN` reset in `tests/conftest.py`.
-4. For AI cost tracking in Sentry, uncomment the `sentry_sdk` import, the
-   `_emit_sentry_ai_context` call and its function definition in `app/core/agents.py`.
-5. Run `uv lock`, `just setup`, `just ruff` and `just ci`. Rebuild the deployment images.
+4. Run `uv lock`, `just setup`, `just ruff` and `just ci`. Rebuild the deployment images.
 
 Set `SENTRY_DSN` through deployment secrets in staging or production. `SENTRY_RELEASE` is optional.
