@@ -1,8 +1,9 @@
 x-app: &app
+  # One set of packages for all services: a route that queues a task needs the workers extra too.
   build:
     context: .
     args:
-      APP_EXTRA: ${APP_EXTRA:-}
+      APP_EXTRA: ${APP_EXTRA-ai}
   env_file:
     - path: .env
       required: false
@@ -38,10 +39,6 @@ services:
   workers:
     <<: *app
     profiles: [workers]
-    build:
-      context: .
-      args:
-        APP_EXTRA: ${APP_EXTRA:-workers}
     command: /app/.venv/bin/celery -A app.workers.celery:celery worker --loglevel=info -Q ${WORKER_QUEUES:-default,heavy}
     restart: unless-stopped
     stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-11m}
@@ -56,10 +53,6 @@ services:
   cron:
     <<: *app
     profiles: [workers]
-    build:
-      context: .
-      args:
-        APP_EXTRA: ${APP_EXTRA:-workers}
     command: /app/.venv/bin/celery -A app.workers.celery:celery beat --loglevel=info --schedule=/var/lib/celery/celerybeat-schedule
     restart: unless-stopped
     volumes:

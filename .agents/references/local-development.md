@@ -31,7 +31,7 @@ volumes under the old Compose project name. Use `just urls` to see the new addre
 | Command | Result |
 |---|---|
 | `just up` | Builds and starts api, migrate and postgres in the background. Waits until they are healthy. Prints the URLs. |
-| `COMPOSE_PROFILES=workers just up` | Also starts redis, workers and cron. |
+| `COMPOSE_PROFILES=workers just up` | Also starts redis, workers and cron. All services use one set of packages, by default the `ai` extra. |
 | `just urls` | Prints the API, PostgreSQL and Redis addresses of this checkout. |
 | `just ps` | Shows the state of the containers. |
 | `just logs api` | Prints the last 200 log lines of a service and stops. Add `-f` only to follow them. |

@@ -9,13 +9,13 @@ Operating details of the API image. The local stack is in
 The Dockerfile has two stages. The build stage installs the locked runtime packages with uv.
 The final image gets only the virtual environment, `app/` and `alembic/`: no uv, no tests and
 no development tools. It runs as a non-root user. `APP_EXTRA` (`workers` or `ai`) selects an
-optional extra at build time.
+optional extra at build time. An API that queues tasks needs `workers` too: the `enqueue_*`
+helpers import Celery. An API without that extra stops at startup with `ModuleNotFoundError`.
 
 The image does not migrate on startup. Compose runs one migration job before the API and the
 workers. In another deployment, run `alembic -c alembic/alembic.ini upgrade head` once before
-you start the replicas. Read the zero-downtime table in
-[the migration rules](../.agents/rules/backend/migrations.md) before a migration that removes or
-renames.
+you start the replicas. Read [rolling migrations](../.agents/references/postgres.md) before a
+migration that removes or renames.
 
 ## Probes
 
