@@ -5,6 +5,8 @@ paths:
   - "app/features/*/repository.py"
   - "app/models.py"
   - "app/core/db.py"
+  - "app/core/transactions.py"
+  - "app/features/*/repository/**/*.py"
   - "app/core/extras.py"
   - "app/core/dependencies.py"
   - "alembic/**"
@@ -18,9 +20,21 @@ in `app/models.py` and its `__all__` for Alembic. The model gate checks the regi
 
 ## Models
 
+Use a singular PascalCase class with Mapped and mapped_column. Use plural snake_case tables
+and snake_case columns. Use id, `<entity>_id`, is_/has_/can_, `<event>_at`, `<field>_date` and
+`<thing>_count`. Reuse Base.metadata naming. The gate checks identifiers, key defaults,
+the UUID check, constraint names, duplicate index definitions and FK coverage.
+
+- Set nullability explicitly. CHECK accepts NULL, so add NOT NULL for required values.
+  Encode ranges, uniqueness, references and exclusions in the database where possible.
+- Use Date for calendar days, Numeric with explicit precision and scale or integer minor
+  units for money, Boolean for flags and Integer or BigInteger for bounded counters.
+  Never use Float for money. Prefer typed columns to JSONB for searchable fields.
+- Use String(n) for a real bound, Text for long text. Match HTTP and database limits.
 - Use native `UUID(as_uuid=True)` with `default=uuid.uuid7` and `server_default=text("uuidv7()")`
-  for generated primary keys. To reject explicit non-v7 ids too, use a named check on
-  `uuid_extract_version(id) IS NOT DISTINCT FROM 7`. Some UUID variants return NULL.
+  for generated primary keys. Require this check even with both defaults.
+  `CheckConstraint("uuid_extract_version(id) IS NOT DISTINCT FROM 7", name="id_version")`
+  Some UUID variants return NULL.
 - Timezone-aware timestamps; Python `utc_now` defaults plus matching `server_default=text("now()")`.
   ORM `onupdate=utc_now` applies to ORM updates; raw SQL callers set updated_at explicitly.
 - Use String and `CheckConstraint(..., name="status")` for a status column. Keep the allowed
@@ -30,14 +44,16 @@ in `app/models.py` and its `__all__` for Alembic. The model gate checks the regi
   Composite indexes/constraints include all participating column names, joined with underscores.
 - Match server defaults, constraints and indexes between models and migrations so `alembic check`
   stays clean. Declare indexes used by real queries in metadata too; don't hide them from autogenerate.
-- Add indexes for actual query patterns; avoid speculative indexing. Index each foreign key
-  column: PostgreSQL does not do it. Use a partial index for a column with few values
-  (`postgresql_where=text("status = 'active'")`), not a plain index on that column.
-- Foreign keys specify appropriate ondelete behavior. Bind SQL parameters; never interpolate input.
+- Index real queries. Use selectivity and the query plan to choose partial indexes.
+  Cover each FK with a primary key, unique key or full B-tree whose leading columns are
+  all the FK columns. One composite FK needs one such index. Specify ondelete explicitly.
+- For relationships inside one tenant, use a composite FK. See [transactions](../../references/transactions.md).
+  Always bind query parameters.
 
 ## Transactions and queries
 
-Repositories query, write and flush. The gate rejects begin, commit and rollback in them.
+Repositories query, write and flush. The gates reject transaction control and imports of
+session factories or transaction owners in repositories.
 Route-facing services commit their use case. Worker services use the runner's `session_scope()`.
 Never add a commit flag to repositories.
 `SessionLocal` builds `AppSession`. It runs the `on_commit()` callbacks in order after a
@@ -57,32 +73,11 @@ Numbered pages keep totals with a separate count. Cursor pages fetch one extra r
 at READ COMMITTED may observe concurrent writes; choose stronger snapshot semantics only when
 product requirements demand them.
 
-Concurrent writers:
-
-- For read-modify-write on a shared row (a counter, a balance, a status change), lock the row
-  with `with_for_update()` or write with `on_conflict_do_update()`.
-- Do not check and then insert. Insert and catch `IntegrityError` of the unique constraint.
-- Lock rows in the same order in each use case, so two transactions cannot deadlock.
+Prefer one conditional UPDATE with RETURNING for counters, claims and state changes.
+Use the [transaction guide](../../references/transactions.md) for locking, retries,
+idempotency, external effects and the review checklist. Lock rows in a consistent order.
 
 For user search, use `column.icontains(value, autoescape=True)` or `istartswith(...)`. Never
 build `ilike(f"%{value}%")`: `%` and `_` in the input then act as wildcards.
 
-## Migrations
-
-`just makemigration "description"` generates revisions; post-write Ruff hooks format them.
-Filenames use `YYYY_MM_DD_HHMM-<revision>_<slug>.py` in UTC. Hooks use the active Python
-environment, which must include Ruff; deployment images only apply existing migrations.
-Migrations are static and include upgrade/downgrade. All table operations name schema="public".
-The Alembic URL comes from the same env/.env settings as the API, with ConfigParser escaping.
-The version table is explicitly in public. Autogenerate only inspects registered model tables
-in public and ignores unrelated tables. Removing a model therefore requires an explicit
-drop_table migration; review all generated operations, including destructive column changes.
-Alembic detects added and removed CHECK names. A change to the expression under the same name
-needs a manual migration and a test. Give each check a short name in the model.
-
-Tests create schemas by applying migrations. CI runs upgrade → check → downgrade → upgrade.
-Compose runs one migration service before API/workers; images do not migrate on every startup.
-Never run production migrations yourself. `tests/architecture/test_migration_heads.py` keeps one head; after
-a rebase, set `down_revision` to the new head.
-
-Read [rolling migrations](../../references/postgres.md) before a schema change.
+Read [migration rules](migrations.md) when changing a model or the database schema.

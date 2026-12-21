@@ -27,6 +27,7 @@ async def test_app_engine_ends_idle_transactions():
     # The suite uses its own engine; this checks the timeout on the application engine.
     try:
         async with engine.connect() as connection:
+            assert await connection.scalar(text("SHOW application_name")) == "api"
             assert await connection.scalar(text("SHOW idle_in_transaction_session_timeout")) == "1min"
             assert await connection.scalar(text("SHOW statement_timeout")) == "15s"
             assert await connection.scalar(text("SHOW lock_timeout")) == "2s"
@@ -37,7 +38,7 @@ async def test_app_engine_ends_idle_transactions():
 
 def test_zero_idle_timeout_sends_no_startup_option():
     # PgBouncer rejects an unknown startup option, so 0 must remove it.
-    assert connect_args(0) == {}
+    assert connect_args("api") == {"application_name": "api", "connect_timeout": 5}
 
 
 @pytest.fixture

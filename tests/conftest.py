@@ -10,6 +10,7 @@ os.environ["DATABASE_URL"] = (
 )
 os.environ["ENVIRONMENT"] = "development"
 os.environ.update(
+    CONNECT_TIMEOUT="5",
     POOL_SIZE="5",
     POOL_MAX_OVERFLOW="2",
     STATEMENT_TIMEOUT_MS="15000",
@@ -28,9 +29,9 @@ from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.core.db import AppSession, get_db
+from app.core.db import AppSession, create_db_engine, get_db
 from app.main import api, app
 from tests.factories.base import BaseFactory
 from tests.transaction_guard import TransactionGuard
@@ -41,7 +42,6 @@ if find_spec("pydantic_ai") is not None:
     # A real model request fails in tests. TestModel and FunctionModel still work.
     models.ALLOW_MODEL_REQUESTS = False
 
-TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -60,7 +60,7 @@ def migrated_db():
 
 @pytest_asyncio.fixture(scope="session")
 async def engine(migrated_db) -> AsyncGenerator[AsyncEngine]:
-    engine = create_async_engine(TEST_DATABASE_URL)
+    engine = create_db_engine("tests", 15_000, 2_000)
     try:
         yield engine
     finally:

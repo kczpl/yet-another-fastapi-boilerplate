@@ -26,11 +26,8 @@ class SummarizeItemService(Service):
         await self.db.commit()
         result = await summarize_text(description)
 
-        item = await repository.get_item_for_update(self.db, item_id)
-        # The item can change during the model call. Keep the newer state.
-        if item is None or item.description != description or item.summary is not None:
+        if not await repository.set_item_summary(self.db, item_id, description, result.summary):
             return _skipped(item_id)
-        await repository.set_item_summary(self.db, item, result.summary)
         return {"item_id": item_id, "status": "summarized"}
 
 

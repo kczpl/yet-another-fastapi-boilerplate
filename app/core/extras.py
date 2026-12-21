@@ -5,19 +5,31 @@ from pydantic import Field, model_validator
 from app.core.config import Config
 
 
+def _check_deadlines(lock_ms: int, statement_ms: int) -> None:
+    if statement_ms and lock_ms >= statement_ms:
+        raise ValueError("LOCK_TIMEOUT_MS must be below STATEMENT_TIMEOUT_MS when both are enabled")
+
+
 class DatabaseConfig(Config):
     DATABASE_URL: str
 
     # Conservative defaults per process. Tune for the database connection budget.
-    POOL_SIZE: int = 5
-    POOL_MAX_OVERFLOW: int = 2
-    POOL_TIMEOUT: int = Field(default=30, ge=0)
+    POOL_SIZE: int = Field(default=5, gt=0)
+    POOL_MAX_OVERFLOW: int = Field(default=2, ge=0)
+    POOL_TIMEOUT: int = Field(default=5, ge=0)
+    CONNECT_TIMEOUT: int = Field(default=5, ge=2)
+    MIGRATION_LOCK_TIMEOUT_MS: int = Field(default=5_000, ge=0)
     STATEMENT_TIMEOUT_MS: int = Field(default=15_000, ge=0)
     LOCK_TIMEOUT_MS: int = Field(default=2_000, ge=0)
     POOL_RECYCLE: int = 1800
     # PostgreSQL ends a session that idles in a transaction longer than this (seconds).
     # 0 disables it. PgBouncer rejects the startup option; set the timeout on the role there.
     IDLE_IN_TRANSACTION_TIMEOUT: int = Field(default=60, ge=0)
+
+    @model_validator(mode="after")
+    def validate_deadlines(self) -> Self:
+        _check_deadlines(self.LOCK_TIMEOUT_MS, self.STATEMENT_TIMEOUT_MS)
+        return self
 
 
 class AIConfig(Config):
@@ -46,7 +58,8 @@ class CeleryConfig(Config):
     WORKER_MAX_TASKS_PER_CHILD: int = Field(default=1000, gt=0)
 
     @model_validator(mode="after")
-    def validate_visibility_timeout(self) -> Self:
+    def validate_limits(self) -> Self:
+        _check_deadlines(self.WORKER_LOCK_TIMEOUT_MS, self.WORKER_STATEMENT_TIMEOUT_MS)
         if self.BROKER_VISIBILITY_TIMEOUT <= self.TASK_TIME_LIMIT:
             raise ValueError("BROKER_VISIBILITY_TIMEOUT must exceed TASK_TIME_LIMIT")
         return self

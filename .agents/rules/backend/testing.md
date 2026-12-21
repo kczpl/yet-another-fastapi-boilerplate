@@ -10,13 +10,19 @@ so pooled DB connections don't cross loops. `just test` waits for PostgreSQL 18 
 `[tool.pytest]` enables `strict` and turns warnings into errors. To ignore a third-party
 warning, add an exact `filterwarnings` entry with the reason.
 
-Schemas come from Alembic migrations, not create_all. Each DB test opens an outer transaction;
-its AsyncSession uses `join_transaction_mode="create_savepoint"`. Service commits release the
+Schemas come from Alembic migrations, not create_all. The db_session fixture opens an outer transaction.
+Its AsyncSession uses `join_transaction_mode="create_savepoint"`. Service commits release the
 savepoint; teardown rolls back the outer transaction. Never mock the DB or commit method.
 If code under test rolls back, commit factory setup first so its rows survive that savepoint.
 Rollback expires ORM attributes; save ids before the rollback when needed.
 To test `session_scope()`, monkeypatch `app.core.db.SessionLocal` with a savepoint `AppSession`
 factory on `db_session.bind`. The worker runner test calls the real signal handlers and only reads.
+
+For concurrency and commit visibility, use separate sessions on the test engine and
+committed setup. Synchronize competing attempts with an asyncio.Barrier and a deadline.
+Read the result in a fresh session. Clean up committed rows or test tables in finally.
+Use QueryStats around the operation for a query budget. Exclude fixture setup.
+Check the changed boundary on a migrated database, including old rows for a schema change.
 
 ## Test value
 

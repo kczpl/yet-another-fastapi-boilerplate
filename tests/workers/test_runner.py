@@ -53,9 +53,13 @@ assert "tasks.heartbeat_default" in celery.tasks
 
 class LimitsService(Service):
     async def call(self):
-        return await self.db.scalar(text("SHOW statement_timeout")), await self.db.scalar(text("SHOW lock_timeout"))
+        return (
+            await self.db.scalar(text("SHOW application_name")),
+            await self.db.scalar(text("SHOW statement_timeout")),
+            await self.db.scalar(text("SHOW lock_timeout")),
+        )
 
 
 @pytest.mark.usefixtures("async_runner")
 def test_worker_uses_its_own_query_and_lock_deadlines():
-    assert run_service(LimitsService) == ("1min", "5s")
+    assert run_service(LimitsService) == ("worker", "1min", "5s")

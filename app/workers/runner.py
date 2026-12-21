@@ -49,7 +49,9 @@ def setup_async_runner(**kwargs):
     # Forked children inherit the parent's connection pool with stale file
     # descriptors — dispose the Postgres engine after fork.
     _runner.run(engine.dispose(close=False))
-    _worker_engine = create_db_engine(celery_config.WORKER_STATEMENT_TIMEOUT_MS, celery_config.WORKER_LOCK_TIMEOUT_MS)
+    _worker_engine = create_db_engine(
+        "worker", celery_config.WORKER_STATEMENT_TIMEOUT_MS, celery_config.WORKER_LOCK_TIMEOUT_MS
+    )
 
 
 @worker_process_shutdown.connect

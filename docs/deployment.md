@@ -14,7 +14,7 @@ optional extra at build time.
 The image does not migrate on startup. Compose runs one migration job before the API and the
 workers. In another deployment, run `alembic -c alembic/alembic.ini upgrade head` once before
 you start the replicas. Read the zero-downtime table in
-[the database rule](../.agents/rules/backend/database.md) before a migration that removes or
+[the migration rules](../.agents/rules/backend/migrations.md) before a migration that removes or
 renames.
 
 ## Probes
@@ -40,6 +40,14 @@ zero and set limits on the database role. Alembic uses its own migration connect
 | SQL statement | `STATEMENT_TIMEOUT_MS=15000` | `WORKER_STATEMENT_TIMEOUT_MS=60000` |
 | Lock acquisition | `LOCK_TIMEOUT_MS=2000` | `WORKER_LOCK_TIMEOUT_MS=5000` |
 | Idle transaction | `IDLE_IN_TRANSACTION_TIMEOUT=60` seconds | Same |
+
+Allow up to seven connections per process (pool size 5 plus 2 overflow). Budget for API
+replicas, each worker child, rolling deployments and separate admin connections. Keep
+POOL_SIZE positive and POOL_MAX_OVERFLOW nonnegative. POOL_TIMEOUT and CONNECT_TIMEOUT
+default to 5 seconds each. They bound pool wait and connection startup separately.
+The startup settings include application_name (api, worker or migrations). Alembic has
+a separate MIGRATION_LOCK_TIMEOUT_MS (5000, zero to omit). It retains URL options such
+as search_path. Use a direct database connection for migrations.
 
 Keep lock timeouts shorter than statement timeouts. Review the defaults against expected
 queries. `AsyncDb` returns its connection before ASGI sends the body. A streaming generator

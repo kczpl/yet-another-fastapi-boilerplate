@@ -24,7 +24,7 @@ Routes handle HTTP, services own business rules and repositories handle storage 
 
 Use Python 3.14, uv, just and Docker. Run `just setup`, `just up` and `just urls`.
 Stop with `just down`. Use `COMPOSE_PROFILES=workers just up` for [workers](.agents/references/workers.md).
-Review [migrations](.agents/rules/backend/database.md#migrations) before `just migrate`.
+Review [migrations](.agents/rules/backend/migrations.md) before `just migrate`.
 
 Use `/docs` locally, `/up` for liveness and `/ready` for readiness. Check `just metrics` and
 `just errors`, then follow `X-Request-ID` with `just trace <id>`.

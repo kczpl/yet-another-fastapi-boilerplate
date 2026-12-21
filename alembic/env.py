@@ -8,7 +8,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.models  # noqa: F401  # registers every model on Base.metadata
-from app.core.db import Base, to_psycopg_url
+from app.core.db import Base, connect_args, to_psycopg_url
 from app.core.extras import database_config
 
 config = context.config
@@ -54,6 +54,7 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args("migrations", lock_ms=database_config.MIGRATION_LOCK_TIMEOUT_MS),
     )
     try:
         async with connectable.connect() as connection:

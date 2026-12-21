@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TypedDict, Unpack
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.items.models import Item
@@ -62,10 +62,15 @@ async def count_items(db: AsyncSession) -> int:
     return (await db.scalar(select(func.count()).select_from(Item))) or 0
 
 
-async def set_item_summary(db: AsyncSession, item: Item, summary: str) -> Item:
-    item.summary = summary
-    await db.flush()
-    return item
+async def set_item_summary(db: AsyncSession, item_id: uuid.UUID, description: str, summary: str) -> bool:
+    # One writer can store a summary, and only for the input it read.
+    statement = (
+        update(Item)
+        .where(Item.id == item_id, Item.description == description, Item.summary.is_(None))
+        .values(summary=summary)
+        .returning(Item.id)
+    )
+    return await db.scalar(statement) is not None
 
 
 async def update_item(db: AsyncSession, item: Item, **changes: Unpack[ItemChanges]) -> Item:

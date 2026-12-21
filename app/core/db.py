@@ -4,6 +4,7 @@ from functools import partial
 from time import perf_counter
 
 from sqlalchemy import MetaData, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, SessionTransaction, SessionTransactionOrigin
 from sqlalchemy.pool import AsyncAdaptedQueuePool, PoolProxiedConnection
@@ -35,15 +36,24 @@ def to_psycopg_url(url: str) -> str:
     return url
 
 
-def connect_args(idle_in_transaction_timeout: int, statement_ms: int = 0, lock_ms: int = 0) -> dict[str, str]:
+def connect_args(
+    application_name: str, *, idle_seconds: int = 0, statement_ms: int = 0, lock_ms: int = 0
+) -> dict[str, str | int]:
     # Omit disabled settings so deployments can set them on the PostgreSQL role.
     limits = {
-        "idle_in_transaction_session_timeout": idle_in_transaction_timeout * 1000,
+        "idle_in_transaction_session_timeout": idle_seconds * 1000,
         "statement_timeout": statement_ms,
         "lock_timeout": lock_ms,
     }
     options = " ".join(f"-c {name}={value}" for name, value in limits.items() if value)
-    return {"options": options} if options else {}
+    args: dict[str, str | int] = {
+        "application_name": application_name,
+        "connect_timeout": database_config.CONNECT_TIMEOUT,
+    }
+    if options:
+        previous = make_url(database_config.DATABASE_URL).query.get("options", "")
+        args["options"] = f"{previous} {options}".strip()
+    return args
 
 
 class _TimedPool(AsyncAdaptedQueuePool):
@@ -78,7 +88,7 @@ def _record_query(context) -> None:
         stats.slowest = max(stats.slowest, elapsed)
 
 
-def create_db_engine(statement_ms: int, lock_ms: int) -> AsyncEngine:
+def create_db_engine(application_name: str, statement_ms: int, lock_ms: int) -> AsyncEngine:
     db = create_async_engine(
         to_psycopg_url(database_config.DATABASE_URL),
         hide_parameters=True,
@@ -88,7 +98,12 @@ def create_db_engine(statement_ms: int, lock_ms: int) -> AsyncEngine:
         max_overflow=database_config.POOL_MAX_OVERFLOW,
         pool_timeout=database_config.POOL_TIMEOUT,
         pool_recycle=database_config.POOL_RECYCLE,
-        connect_args=connect_args(database_config.IDLE_IN_TRANSACTION_TIMEOUT, statement_ms, lock_ms),
+        connect_args=connect_args(
+            application_name,
+            idle_seconds=database_config.IDLE_IN_TRANSACTION_TIMEOUT,
+            statement_ms=statement_ms,
+            lock_ms=lock_ms,
+        ),
     )
     event.listen(db.sync_engine, "before_cursor_execute", _start_query)
     event.listen(db.sync_engine, "after_cursor_execute", _finish_query)
@@ -96,7 +111,7 @@ def create_db_engine(statement_ms: int, lock_ms: int) -> AsyncEngine:
     return db
 
 
-engine = create_db_engine(database_config.STATEMENT_TIMEOUT_MS, database_config.LOCK_TIMEOUT_MS)
+engine = create_db_engine("api", database_config.STATEMENT_TIMEOUT_MS, database_config.LOCK_TIMEOUT_MS)
 
 
 _ON_COMMIT = "on_commit"

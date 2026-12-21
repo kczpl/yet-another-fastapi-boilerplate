@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.stats import QueryStats, query_stats
 from app.features.items import repository
 from app.utils.time import utc_now
 from tests.factories.item import ItemFactory
@@ -20,9 +21,12 @@ class TestItemCrud:
         assert found.name == "Findable"
 
     async def test_set_item_summary(self, db_session: AsyncSession):
-        item = await ItemFactory.create(summary=None)
+        item = await ItemFactory.create(description="old", summary=None)
 
-        await repository.set_item_summary(db_session, item, "the summary")
+        assert not await repository.set_item_summary(db_session, item.id, "different", "stale")
+        assert await repository.set_item_summary(db_session, item.id, "old", "the summary")
+        assert not await repository.set_item_summary(db_session, item.id, "old", "duplicate")
+        await db_session.refresh(item)
 
         assert item.summary == "the summary"
 
@@ -30,7 +34,10 @@ class TestItemCrud:
         await ItemFactory.create(name="a")
         await ItemFactory.create(name="b")
 
-        items, total = await repository.list_items_with_count(db_session, limit=10, offset=0)
+        stats = QueryStats()
+        with query_stats.set(stats):
+            items, total = await repository.list_items_with_count(db_session, limit=10, offset=0)
+        assert 0 < stats.count <= 2
 
         assert total == 2
         assert len(items) == 2

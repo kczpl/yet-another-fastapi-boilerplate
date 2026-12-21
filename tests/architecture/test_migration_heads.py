@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from alembic.config import Config
@@ -29,3 +30,16 @@ def test_merge_revisions_list_no_ancestor_as_a_parent():
         for parent in parents:
             ancestors = {ancestor.revision for ancestor in script.iterate_revisions(parent, "base")}
             assert not (set(parents) - {parent}) & ancestors, f"{revision.revision} lists an ancestor as a parent"
+
+
+def _valid_name(name: str, revision: str) -> bool:
+    return bool(re.fullmatch(rf"\d{{4}}_\d{{2}}_\d{{2}}_\d{{4}}-{re.escape(revision)}_[a-z0-9_]+\.py", name))
+
+
+def test_migration_filenames_match_revisions():
+    assert _valid_name("2026_12_10_0900-abc123_add_items.py", "abc123")
+    assert not _valid_name("2026_12_10_0900-abc123_add_items.py", "abc456")
+    for revision in _script().walk_revisions():
+        assert _valid_name(Path(revision.path).name, revision.revision), (
+            "Use just makemigration and keep the revision id"
+        )

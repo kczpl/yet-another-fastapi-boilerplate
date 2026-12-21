@@ -44,9 +44,11 @@ for agent guidance.
   `just setup` installs the extras for development. Runtime installs can omit workers and AI.
 - Sessions use async SQLAlchemy with psycopg. Register models in `app/models.py`. Read
   [database rules](.agents/rules/backend/database.md). Generate and review each revision with
-  `just makemigration "description"`. Never migrate production from a local checkout.
+  `just makemigration "description"`. Read [migration rules](.agents/rules/backend/migrations.md).
+  Never migrate production from a local checkout.
 - HTTP services own one commit. Repositories flush only. A worker runs in `session_scope()`.
-  Commit before a slow call. Publish after commit or use `on_commit()`.
+  Commit before a slow call. Publish after commit or use `on_commit()`. For concurrent writes,
+  retries or tenant data, read [transactions](.agents/references/transactions.md).
 - Register a task in `app/workers/registry.py` and its helper in `app/workers/enqueue.py`.
   Define retry and lost-work behavior. Read [workers](.agents/references/workers.md).
   Follow attempts with `just worker-metrics`.

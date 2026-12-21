@@ -17,10 +17,12 @@ related behavior needs grouping. Do not extract every line into its own method.
 - Accept already-loaded domain objects when available; avoid redundant fetches and async lazy loads.
 - Return domain entities or typed results, without API envelopes or Pydantic response serialization.
 - Route-facing write services commit at the end of their use case. Repositories only flush.
+  For retryable work, let retry_transaction own the entire write and return a typed result.
+  Follow [transactions](../../references/transactions.md).
 - Worker services leave commit/rollback to `session_scope()` through `run_service()`.
   Exception: a service commits early to end a read transaction before a slow call.
 - Never hold a transaction open across a slow call (LLM, HTTP, S3, email). Read, commit, make
-  the call, then write in a new short transaction. Lock the row and check the state again.
+  the call, then write in a new short transaction. Use a conditional write or lock and recheck the row.
 - Compose related writes under one transaction owner; don't nest committing services.
   A batch can commit after each item, so a failed item keeps the items before it. Say so.
 - Send a task, an email or an event only after the commit. A step before the commit, and a
