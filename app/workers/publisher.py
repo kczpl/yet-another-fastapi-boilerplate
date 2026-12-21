@@ -19,7 +19,7 @@ _capacity = BoundedSemaphore(celery_config.PUBLISH_MAX_IN_FLIGHT)
 
 
 def _task_fields(task: BaseTask) -> dict[str, str]:
-    return {"task_name": str(task.name), "queue": getattr(task, "queue", None) or celery.conf.task_default_queue}
+    return {"task_name": str(task.name), "queue": celery.amqp.router.route({}, task.name)["queue"].name}
 
 
 def _publish(task: BaseTask, args: tuple[object, ...]) -> None:

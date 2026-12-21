@@ -5,11 +5,24 @@ from app.workers.base import BaseTask
 from app.workers.celery import celery, celery_config
 from app.workers.queues import QUEUE_DEFAULT, QUEUE_HEAVY
 
+_queues: dict[str, str] = {}
 
-def celery_task(*, soft_time_limit: int, time_limit: int, **options: Any) -> Callable[[Callable[..., Any]], BaseTask]:
+
+# Celery 6 ignores a queue on the task itself. The router finds the queue by the task name.
+def _route(name: str, *_: object, **__: object) -> str | None:
+    return _queues.get(name)
+
+
+celery.conf.task_routes = (_route,)
+
+
+def celery_task(
+    *, name: str, soft_time_limit: int, time_limit: int, queue: str = QUEUE_DEFAULT, **options: Any
+) -> Callable[[Callable[..., Any]], BaseTask]:
     if not 0 < soft_time_limit < time_limit < celery_config.BROKER_VISIBILITY_TIMEOUT:
-        raise ValueError(f"{options.get('name')}: require 0 < soft_time_limit < time_limit < BROKER_VISIBILITY_TIMEOUT")
-    options.update(soft_time_limit=soft_time_limit, time_limit=time_limit)
+        raise ValueError(f"{name}: require 0 < soft_time_limit < time_limit < BROKER_VISIBILITY_TIMEOUT")
+    _queues[name] = queue
+    options.update(name=name, soft_time_limit=soft_time_limit, time_limit=time_limit)
     # celery.task has no type hints. The cast gives each task the BaseTask type for enqueue.py.
     return cast(Callable[[Callable[..., Any]], BaseTask], celery.task(**options))
 
