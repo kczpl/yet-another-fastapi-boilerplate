@@ -64,3 +64,18 @@ def test_bad_backup_leaves_no_destination(sql: Path):
     with pytest.raises(sqlite3.DatabaseError):
         copy_database(sql, storage.SQLITE_PATH)
     assert not storage.SQLITE_PATH.exists()
+
+
+def test_upgrade_preserves_existing_rows(sql: Path):
+    migrate(sql.parent)
+    with connection() as db:
+        db.execute("INSERT INTO probe VALUES(7)")
+    sql.with_name("0002_status.sql").write_text(
+        "ALTER TABLE probe ADD COLUMN status TEXT NOT NULL DEFAULT 'open' "
+        "CONSTRAINT probe_status_check CHECK (status IN ('open', 'closed'));"
+    )
+    migrate(sql.parent)
+    with connection() as db:
+        assert db.execute("SELECT * FROM probe").fetchall() == [(7, "open")]
+        with pytest.raises(sqlite3.IntegrityError, match="probe_status_check"):
+            db.execute("UPDATE probe SET status='bad'")

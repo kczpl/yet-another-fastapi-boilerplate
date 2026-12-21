@@ -18,3 +18,12 @@ across hosts. SQL metrics exclude connection, BEGIN and COMMIT times.
   Keep the old file. Check migrations and application reads before redirecting traffic.
 
 Reference [Python sqlite3](https://docs.python.org/3.14/library/sqlite3.html).
+
+For tenant-owned relationships, give the parent a UNIQUE (tenant_id, id) key and
+reference it with FOREIGN KEY (tenant_id, parent_id). Require both values. Scope reads
+and writes to the authenticated tenant. Verify that a different tenant cannot link the row.
+
+Before delivery identify the invariant, its constraint, the competing writer, the outcome
+of a rollback or a repeated request, and the index used by the query. Verify each risky
+case on a migrated file. For a table rebuild, copy and check old rows in a test before
+deploying. Keep the original numbered migrations unchanged.
