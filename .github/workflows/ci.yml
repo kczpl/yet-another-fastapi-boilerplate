@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, sqlite, full, master]
+    branches: [main, sqlite, full]
   pull_request:
 
 permissions:
