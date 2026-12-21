@@ -28,10 +28,11 @@
 #         traces_sample_rate=0.1,
 #         before_send=_drop_messages,
 #         integrations=integrations,
-#         # By default the SDK sends bodies, prompts, query values and local variables.
+#         # By default the SDK sends headers, bodies, prompts, query values and local variables.
 #         data_collection={
 #             "user_info": False,
 #             "cookies": {"mode": "off"},
+#             "http_headers": {"request": {"mode": "off"}},
 #             "url_query_params": {"mode": "off"},
 #             "http_bodies": [],
 #             "gen_ai": {"inputs": False, "outputs": False},

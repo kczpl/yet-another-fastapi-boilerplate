@@ -19,5 +19,11 @@ committed files and omits the examples, maintenance tools and template history.
 Read the new AGENTS.md. Run `just rules` with the target files. Set the project name in
 `pyproject.toml`, the API title in `app/core/http.py` and the headings in README.md and
 AGENTS.md. Remove the template selection instructions. Run `uv lock`, `just setup` and `just ci`.
+
+On `full`, select the Compose packages with `APP_EXTRA` in `.env.example` and `.env`. The default
+is `ai`. Use `APP_EXTRA=workers` for Celery without AI. Use an empty `APP_EXTRA=` for an API with
+PostgreSQL only: this image cannot queue tasks or start the workers profile. A production build does
+not read this value. Pass `--build-arg APP_EXTRA=ai` or `workers` to `docker build`.
+
 Follow the branch quickstart and check `/up` and `/ready`. Stop the test server.
 Add the first feature. Keep the new repository without a remote until the user specifies one.
