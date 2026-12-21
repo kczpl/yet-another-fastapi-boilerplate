@@ -21,8 +21,8 @@ in `app/models.py` and its `__all__` for Alembic. The model gate checks the regi
 
 Use a singular PascalCase class with Mapped and mapped_column. Use plural snake_case tables
 and snake_case columns. Use id, `<entity>_id`, is_/has_/can_, `<event>_at`, `<field>_date` and
-`<thing>_count`. Reuse Base.metadata naming. The gate checks key defaults, the UUID check,
-timestamps, status columns and FK coverage.
+`<thing>_count`. Reuse Base.metadata naming. The gate checks table and column names, key defaults,
+the UUID check, timestamps, status columns and FK coverage. Look for duplicate indexes in review.
 
 - Set nullability explicitly. CHECK accepts NULL, so add NOT NULL for required values.
   Encode ranges, uniqueness, references and exclusions in the database where possible.

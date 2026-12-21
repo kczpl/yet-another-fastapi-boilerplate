@@ -1,3 +1,4 @@
+import re
 import uuid
 from importlib import import_module
 
@@ -118,8 +119,14 @@ def _column_problems(table: Table) -> list[str]:
     return problems
 
 
+def _naming_problems(table: Table) -> list[str]:
+    names = [table.name, *(column.name for column in table.columns)]
+    return [f"{name}: use snake_case" for name in names if not re.fullmatch("[a-z][a-z0-9]*(_[a-z0-9]+)*", name)]
+
+
 def _table_problems(table: Table) -> list[str]:
     problems = [] if table.schema == "public" else ["schema is not public"]
+    problems.extend(_naming_problems(table))
     key = list(table.primary_key.columns)
     if len(key) == 1 and not key[0].foreign_keys:
         problems.extend(_key_problems(table, key[0]))
@@ -148,6 +155,11 @@ def test_finds_each_convention_problem():
         "created_at: use non-null DateTime with utc_now and now() defaults",
         "kind: Enum; use String and a CheckConstraint",
     ]
+
+
+def test_table_and_column_names_use_snake_case():
+    table = Table("BadTable", MetaData(), Column("CustomerId", Integer), schema="public")
+    assert _table_problems(table) == ["BadTable: use snake_case", "CustomerId: use snake_case"]
 
 
 def test_generators_cannot_hide_a_wrong_key_type_or_missing_checks():
