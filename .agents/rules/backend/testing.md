@@ -13,9 +13,9 @@ warning, add an exact `filterwarnings` entry with the reason.
 Schemas come from Alembic migrations, not create_all. The db_session fixture opens an outer transaction.
 Its AsyncSession uses `join_transaction_mode="create_savepoint"`. Service commits release the
 savepoint; teardown rolls back the outer transaction. Never mock the DB or commit method.
-If code under test rolls back, commit factory setup first so its rows survive that savepoint.
-Rollback expires ORM attributes; save ids before the rollback when needed.
-To test `session_scope()`, monkeypatch `app.core.db.SessionLocal` with a savepoint `AppSession`
+Factories commit their rows, so the rows survive a rollback in the code under test. Rollback
+expires ORM attributes; save ids before the rollback when needed.
+To test `session_scope()`, monkeypatch `app.core.db.SessionLocal` with a savepoint session
 factory on `db_session.bind`. The worker runner test calls the real signal handlers and only reads.
 
 For concurrency and commit visibility, use separate sessions on the test engine and
@@ -69,14 +69,10 @@ optional: CI runs core, workers and AI separately, including runtime image impor
 Routing tests use Kombu in memory. The prefork integration test starts disposable Redis 8 in
 Docker and runs two jobs in the same child. Keep it separate from the local application broker.
 
-`tests/transaction_guard.py` fails a test when application code queues a task while an
-`AppSession` holds uncommitted writes of application code. Setup writes (factories, test code,
-repository functions that the test calls) and a `FOR UPDATE` lock do not count. A change that is
-not flushed counts, also one of the test: flush the setup. Fix the code:
-queue after the commit or use `on_commit()`. `ENQUEUE_BEFORE_COMMIT_ALLOWED` lists publishers
-that queue first on purpose, each with its reason. The guard sees a publish only when the
-`enqueue_*` helper runs, so assert on `mock_celery` and do not patch the helper. A test that
-expects a finding clears `transaction_guard.findings`.
+`tests/transaction_guard.py` fails a test at an `enqueue_*` call while a session holds uncommitted
+writes. A `FOR UPDATE` lock does not count. Fix the code: commit, then queue. Setup through a
+repository or `db_session.add()` counts too, so commit it. The guard sees a publish only when the
+`enqueue_*` helper runs: assert on `mock_celery` and do not patch the helper.
 
 Test observable behavior and important boundaries: transaction ownership, constraints,
 serialization, out-of-range pagination, middleware 500 responses, request limits and migrations.

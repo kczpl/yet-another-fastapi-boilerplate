@@ -35,26 +35,16 @@ write only if the input still matches. A version column can detect a change and 
 
 ## Replay a complete operation
 
-Use `retry_transaction` from `app/core/transactions.py` only for database work that can
-run again. Pass a callable that takes one AsyncSession. It reads, decides, writes and
-returns a value. The helper owns the transaction. Pass IDs and immutable inputs, load
-fresh state each time. Use the same engine as the caller, including for worker limits.
+PostgreSQL can abort a correct transaction: 40001 (serialization failure) and 40P01
+(deadlock). Retry the complete operation, not the last statement. Write the loop beside the
+use case that needs it, at the outer boundary:
 
-```python
-async def reserve(db: AsyncSession) -> UUID:
-    return await repository.reserve(db, tenant_id, request_id, sku)
-
-
-reservation_id = await retry_transaction(reserve, serializable=True)
-```
-
-Use the helper at the outer boundary. End prior reads first. Do not wrap a committing
-service, a worker task or an HTTP handler. No commit, rollback, on_commit, remote I/O
-or queue publish inside the callable. Return a result only after the commit succeeds.
-The helper releases the connection before jittered backoff and retries only 40001 and
-40P01, up to three attempts total. Track db_transaction_retry by sqlstate, failed
-attempt and retry_delay_ms. A lock timeout, cancelled statement or connection error
-propagates. A connection loss near COMMIT can mean success.
+- Open a new session for each attempt. Read fresh state, decide, write and commit.
+- Match `error.orig.sqlstate` of the DBAPIError. Make at most three attempts and wait a short
+  random time between them, without an open transaction.
+- Keep remote I/O and queue publishes outside the loop. Publish after the commit succeeds.
+- Do not retry a lock timeout, a cancelled statement or a connection error. A connection loss
+  near COMMIT can mean success.
 
 Map only known IntegrityError cases after rollback. Match orig.sqlstate and
 orig.diag.constraint_name (23505 unique, 23503 foreign key, 23514 check). Propagate
@@ -75,7 +65,7 @@ through the retry window. A duplicate request must retain its original key. See 
 [executable reservation example](https://github.com/kczpl/yet-another-fastapi-boilerplate/blob/full/examples/tests/test_concurrency.py).
 It uses the SKU as the entire input for a one-unit reservation.
 
-Use on_commit for best effort. A failure after commit leaves the write in place.
+Commit, then publish for best effort. A failed publish leaves the write in place.
 For durable delivery insert an outbox row with a stable event_id in the same transaction.
 A dispatcher delivers committed rows and marks success. A crash can repeat delivery.
 Deduplicate at the consumer or use the provider's idempotency key.

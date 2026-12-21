@@ -26,5 +26,9 @@ class BaseFactory[T](SQLAlchemyModelFactory):
 
         instance = cls.build(**kwargs)
         session.add(instance)
-        await session.flush()
+        # Commit the setup: a rollback in the code under test keeps it, and only the writes of
+        # that code stay open for the transaction guard. The test teardown removes the rows.
+        await session.commit()
+        # Open the next savepoint now, so that a query budget does not count it.
+        await session.connection()
         return instance

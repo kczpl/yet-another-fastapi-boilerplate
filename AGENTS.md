@@ -47,7 +47,7 @@ for agent guidance.
   `just makemigration "description"`. Read [migration rules](.agents/rules/backend/migrations.md).
   Never migrate production from a local checkout.
 - HTTP services own one commit. Repositories flush only. A worker runs in `session_scope()`.
-  Commit before a slow call. Publish after commit or use `on_commit()`. For concurrent writes,
+  Commit before a slow call and before you queue a task. For concurrent writes,
   retries or tenant data, read [transactions](.agents/references/transactions.md).
 - Register a task in `app/workers/registry.py` and its helper in `app/workers/enqueue.py`.
   Define retry and lost-work behavior. Read [workers](.agents/references/workers.md).

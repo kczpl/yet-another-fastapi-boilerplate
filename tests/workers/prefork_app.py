@@ -5,9 +5,8 @@ import os
 
 from celery.signals import task_postrun
 from redis import Redis
-from sqlalchemy import text
+from sqlalchemy import event, text
 
-from app.core.db import on_commit
 from app.services.base import Service
 from app.workers.celery import celery
 from app.workers.runner import run_service
@@ -25,14 +24,10 @@ def _finished(task, state, **kwargs):
     _record(f"{task.name} {state}")
 
 
-async def _committed() -> None:
-    _record("late commit")
-
-
 class Interrupted(Service):
     async def call(self):
         await self.db.execute(text("SELECT 1"))
-        on_commit(self.db, _committed)
+        event.listen(self.db.sync_session, "after_commit", lambda _: _record("late commit"))
         try:
             await resume.wait()
         finally:

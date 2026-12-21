@@ -55,7 +55,6 @@ class TestItemCrud:
     async def test_repository_does_not_commit(self, db_session: AsyncSession):
         existing = await ItemFactory.create()
         existing_id = existing.id
-        await db_session.commit()
         created = await repository.create_item(db_session, name="rolled back")
         created_id = created.id
 

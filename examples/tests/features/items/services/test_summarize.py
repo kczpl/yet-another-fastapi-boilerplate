@@ -16,9 +16,7 @@ from app.features.items.agents.summarizer import TextSummary
 from app.features.items.models import Item
 from app.features.items.services.summarize import SummarizeItemService
 from app.features.items.services.update import UpdateItemService
-from app.workers.enqueue import enqueue_summarize_item
 from tests.factories.item import ItemFactory
-from tests.transaction_guard import ENQUEUE_BEFORE_COMMIT, Finding, TransactionGuard
 
 SUMMARY = TextSummary(summary="A short summary.")
 
@@ -118,16 +116,3 @@ async def test_competing_workers_store_one_result(engine: AsyncEngine, committed
         item = await reader.get(Item, committed_item)
         assert item is not None
         assert item.summary == SUMMARY.summary
-
-
-async def test_write_of_a_real_app_module_is_found(db_session: AsyncSession, transaction_guard: TransactionGuard):
-    # The other cases rename their code objects. This one checks the paths of a real service.
-    item = await ItemFactory.create(description="long text", summary=None)
-    with patch("app.features.items.services.summarize.summarize_text", return_value=SUMMARY):
-        await SummarizeItemService(db_session).call(item.id)
-
-    await enqueue_summarize_item(item.id)
-
-    publisher = "tests/features/items/services/test_summarize.py::test_write_of_a_real_app_module_is_found"
-    assert transaction_guard.findings == [Finding(ENQUEUE_BEFORE_COMMIT, publisher)]
-    transaction_guard.findings.clear()

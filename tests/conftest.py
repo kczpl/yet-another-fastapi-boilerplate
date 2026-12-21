@@ -31,7 +31,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.core.db import AppSession, create_db_engine, get_db
+from app.core.db import create_db_engine, get_db
 from app.main import api, app
 from tests.factories.base import BaseFactory
 from tests.transaction_guard import TransactionGuard
@@ -69,12 +69,9 @@ async def engine(migrated_db) -> AsyncGenerator[AsyncEngine]:
 
 @pytest.fixture(autouse=True)
 def transaction_guard() -> Iterator[TransactionGuard]:
-    # A test that expects a finding clears transaction_guard.findings.
     guard = TransactionGuard()
     with guard.watching():
         yield guard
-    if guard.findings:
-        pytest.fail(guard.report(), pytrace=False)
 
 
 @pytest_asyncio.fixture
@@ -85,15 +82,13 @@ async def db_session(engine: AsyncEngine) -> AsyncGenerator[AsyncSession]:
     transaction = await connection.begin()
     session = async_sessionmaker(
         connection,
-        class_=AppSession,
         expire_on_commit=False,
         autoflush=False,
         # The session works on its own SAVEPOINT instead of the fixture's transaction:
         # commit() -> RELEASE SAVEPOINT, rollback() -> ROLLBACK TO SAVEPOINT. Without this
         # the default ("conditional_savepoint") degrades to "rollback_only" here, so a
         # rollback in the code under test would kill the outer transaction and wipe the
-        # test's data. Note: rollback() also discards uncommitted setup rows — commit the
-        # setup (`await db_session.commit()`) when the code under test rolls back.
+        # test's data. Factories commit their rows, so such a rollback keeps the setup.
         join_transaction_mode="create_savepoint",
     )()
     for factory_cls in _factory_classes():
@@ -132,21 +127,19 @@ def mock_celery():
 
 @pytest.fixture(autouse=True)
 def guard_enqueue(transaction_guard: TransactionGuard):
-    # Each enqueue helper calls publisher.publish on the event loop. apply_async runs in a publisher thread,
-    # where the stack of the caller is gone.
     if find_spec("celery") is None:
         yield
         return
 
     from app.workers import publisher
 
-    delay = publisher.publish
+    publish = publisher.publish
 
-    async def guarded_delay(*args, **kwargs) -> None:
-        transaction_guard.enqueued()
-        await delay(*args, **kwargs)
+    async def guarded_publish(*args, **kwargs) -> None:
+        transaction_guard.check_publish()
+        await publish(*args, **kwargs)
 
-    with patch.object(publisher, "publish", guarded_delay):
+    with patch.object(publisher, "publish", guarded_publish):
         yield
 
 

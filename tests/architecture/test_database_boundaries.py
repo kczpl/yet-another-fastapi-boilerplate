@@ -7,7 +7,6 @@ OWNERS = {
     "app.core.db.session_scope",
     "app.core.db.get_db",
     "app.core.db.SessionLocal",
-    "app.core.transactions.retry_transaction",
     "sqlalchemy.ext.asyncio.async_sessionmaker",
 }
 

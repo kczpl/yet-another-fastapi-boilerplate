@@ -5,7 +5,6 @@ paths:
   - "app/features/*/repository.py"
   - "app/models.py"
   - "app/core/db.py"
-  - "app/core/transactions.py"
   - "app/features/*/repository/**/*.py"
   - "app/core/extras.py"
   - "app/core/dependencies.py"
@@ -57,11 +56,6 @@ Repositories query, write and flush. The gates reject transaction control and im
 session factories or transaction owners in repositories.
 Route-facing services commit their use case. Worker services use the runner's `session_scope()`.
 Never add a commit flag to repositories.
-`SessionLocal` builds `AppSession`. It runs the `on_commit()` callbacks in order after a
-successful `await db.commit()`. Each other end of the transaction drops them. A failed callback
-raises and skips the rest, but the commit stays. Register a callback after a write, in the open
-transaction. `on_commit()` refuses a session without a transaction, an `async with db.begin()`
-block and a savepoint (`begin_nested()`). A callback that queries opens a new transaction.
 Load relationships explicitly to avoid N+1 and MissingGreenlet errors. Never share AsyncSession
 across concurrent tasks; each concurrent unit of work needs its own session.
 
