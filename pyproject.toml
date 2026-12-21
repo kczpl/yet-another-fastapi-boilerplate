@@ -6,13 +6,13 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     # core
-    "fastapi>=0.162.0",
-    "uvicorn[standard]>=0.54.0",
-    "pydantic>=2.14.1",
-    "pydantic-settings>=2.16.1",
+    "fastapi>=0.168.0",
+    "uvicorn[standard]>=0.56.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
     # db
-    "sqlalchemy[asyncio]>=2.1.6",
-    "psycopg[binary]>=3.3.6",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "psycopg[binary]>=3.3.10",
     "alembic[tz]>=1.20.1",
     # observability
     # "sentry-sdk>=3.1.0,<4",
@@ -20,22 +20,22 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-workers = ["celery[redis]>=5.6.3"]
+workers = ["celery[redis]>=5.7.0"]
 ai = [
-    "celery[redis]>=5.6.3",
-    "pydantic-ai-slim[bedrock]>=2.61.0",
-    "genai-prices>=0.1.13",
+    "celery[redis]>=5.7.0",
+    "pydantic-ai-slim[bedrock]>=2.81.0",
+    "genai-prices>=0.3.0",
 ]
 
 [dependency-groups]
 dev = [
-    "complexipy>=8.2.0",
+    "complexipy>=9.0.0",
     "factory-boy>=3.3.3",
-    "httpx>=0.28.1",
-    "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.1",
-    "ruff>=0.17.2",
-    "ty>=1.0.0",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
 ]
 
 [tool.ruff]
