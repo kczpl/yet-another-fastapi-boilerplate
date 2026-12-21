@@ -1,6 +1,7 @@
 from functools import lru_cache
 
-# import sentry_sdk
+import boto3
+from botocore.config import Config
 from genai_prices import calc_price
 from pydantic_ai import UsageLimits
 from pydantic_ai.models.bedrock import BedrockConverseModel, BedrockModelSettings
@@ -21,9 +22,14 @@ ai_config = AIConfig()
 def _get_bedrock_provider() -> BedrockProvider:
     # lru_cache keeps one provider per process and is fork-safe (built lazily on
     # first use, after the worker has forked) — never construct one at import time.
-    return BedrockProvider(
-        region_name=ai_config.BEDROCK_REGION,
+    # boto3 blocks a thread that asyncio cannot stop, so only its own timeouts end a silent call.
+    config = Config(
+        connect_timeout=5,
+        read_timeout=ai_config.AI_REQUEST_TIMEOUT,
+        retries={"mode": "standard"},
     )
+    client = boto3.client("bedrock-runtime", region_name=ai_config.BEDROCK_REGION, config=config)
+    return BedrockProvider(bedrock_client=client)
 
 
 @lru_cache(maxsize=8)
@@ -37,7 +43,6 @@ def get_model(model_name: str | None = None) -> BedrockConverseModel:
 def get_model_settings() -> BedrockModelSettings:
     return BedrockModelSettings(
         max_tokens=ai_config.AI_MAX_TOKENS,
-        request_timeout=ai_config.AI_REQUEST_TIMEOUT,
         bedrock_cache_instructions=True,
         bedrock_cache_tool_definitions=True,
     )
@@ -54,7 +59,6 @@ def get_usage_limits() -> UsageLimits:
 def log_agent_cost(event: str, usage: RunUsage, model_name: str, **extra: object) -> None:
     # Call after every agent.run() so there is no untracked spend. USD pricing is
     # best-effort (genai_prices may not know the model yet); token counts always log.
-    cost = _calc_cost_usd(usage, model_name)
     log.info(
         event,
         model=model_name,
@@ -63,32 +67,15 @@ def log_agent_cost(event: str, usage: RunUsage, model_name: str, **extra: object
         cache_read_tokens=usage.cache_read_tokens,
         cache_write_tokens=usage.cache_write_tokens,
         requests=usage.requests,
-        total_cost_usd=cost["total"] if cost else None,
+        total_cost_usd=_calc_cost_usd(usage, model_name),
         **extra,
     )
-    # _emit_sentry_ai_context(event, model_name, cost)
 
 
-def _calc_cost_usd(usage: RunUsage, model_name: str) -> dict[str, float] | None:
+def _calc_cost_usd(usage: RunUsage, model_name: str) -> float | None:
     try:
         price = calc_price(usage, model_name, provider_id="aws")
     except LookupError:
         log.debug("agent_price_unknown", model=model_name)
         return None
-    return {
-        "input": float(round(price.input_price, 6)),
-        "output": float(round(price.output_price, 6)),
-        "total": float(round(price.total_price, 6)),
-    }
-
-
-# def _emit_sentry_ai_context(event: str, model_name: str, cost: dict[str, float] | None) -> None:
-#     if not sentry_sdk.is_initialized():
-#         return
-#     sentry_sdk.set_tag("ai_agent", event)
-#     sentry_sdk.set_tag("ai_model", model_name)
-#     span = sentry_sdk.get_current_span()
-#     if span is not None and cost is not None:
-#         span.set_data("gen_ai.cost.input_tokens", cost["input"])
-#         span.set_data("gen_ai.cost.output_tokens", cost["output"])
-#         span.set_data("gen_ai.cost.total_tokens", cost["total"])
+    return float(round(price.total_price, 6))

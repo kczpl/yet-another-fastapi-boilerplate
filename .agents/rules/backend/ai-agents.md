@@ -21,8 +21,9 @@ in `app/core/agents.py`.
   `bedrock-runtime`; the `bedrock-mantle` endpoint does not support Converse.
 - Keep system instructions static; pass dynamic input as the user prompt or explicit deps.
 - Set output_type, name, retries and usage_limits. Log token usage and best-effort cost after runs.
-- `get_model_settings()` sets `request_timeout` from `AI_REQUEST_TIMEOUT`. This deadline covers one
-  model request, with all SDK retries. Do not use `timeout`: Bedrock does not support it.
+- `AI_REQUEST_TIMEOUT` is the boto3 read timeout. It ends an attempt that gets no data. boto3 makes up
+  to three attempts, so one request can take three times as long. The soft time limit of the task caps
+  the total. Do not set `request_timeout` or `timeout`: they cannot stop a blocking boto3 call.
 - `UsageLimits` token limits do not stop the first request. Limit the input size in the schema.
 - Return typed outputs. Validators normalize useful data and reject invalid domain results.
   Don't silently relax invariants on the final retry unless the product has a review workflow.

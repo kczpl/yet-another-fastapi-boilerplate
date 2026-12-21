@@ -41,8 +41,9 @@ class AIConfig(Config):
     AI_MAX_TOKENS: int = 8_192
     AI_REQUEST_LIMIT: int = 10
     AI_REQUEST_TOKEN_LIMIT: int = 200_000
-    # Deadline in seconds for one model request. The Celery soft time limit caps the whole task.
-    AI_REQUEST_TIMEOUT: float = Field(default=60, gt=0)
+    # Seconds without data from the model, per attempt. A plain request sends nothing until the output is
+    # complete, so allow for AI_MAX_TOKENS. The Celery soft time limit caps the whole task.
+    AI_REQUEST_TIMEOUT: float = Field(default=120, gt=0)
 
 
 class CeleryConfig(Config):
