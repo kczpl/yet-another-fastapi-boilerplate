@@ -28,6 +28,8 @@ from app.core.db import NAMING_CONVENTION, Base
 from app.utils.time import utc_now
 from tests.architecture.source import APP_DIR
 
+SNAKE_CASE = r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*"
+
 
 def test_model_registry_exports_all_mapped_classes():
     # A route can import a model that Alembic never sees. Load every feature in this test only.
@@ -46,7 +48,11 @@ def _btree_columns(index: Index) -> list[str]:
 
 
 def _index_keys(table: Table) -> list[list[str]]:
-    keys = [list(c.columns.keys()) for c in table.constraints if isinstance(c, PrimaryKeyConstraint | UniqueConstraint)]
+    keys = [
+        [col.name for col in c.columns]
+        for c in table.constraints
+        if isinstance(c, PrimaryKeyConstraint | UniqueConstraint)
+    ]
     keys.extend(_btree_columns(index) for index in table.indexes)
     return keys
 
@@ -55,7 +61,7 @@ def _foreign_key_problems(table: Table) -> list[str]:
     problems = []
     indexes = _index_keys(table)
     for fk in sorted(table.foreign_key_constraints, key=lambda fk: str(fk.name)):
-        columns = fk.column_keys
+        columns = [c.name for c in fk.columns]
         if not any(set(key[: len(columns)]) == set(columns) for key in indexes):
             problems.append(f"{', '.join(columns)}: foreign key without an index")
         if fk.ondelete is None:
@@ -64,8 +70,8 @@ def _foreign_key_problems(table: Table) -> list[str]:
 
 
 def _naming_problems(table: Table) -> list[str]:
-    names = [table.name, *table.columns.keys()]
-    problems = [f"{name}: use snake_case" for name in names if not re.fullmatch("[a-z][a-z0-9]*(_[a-z0-9]+)*", name)]
+    names = [table.name, *(c.name for c in table.columns)]
+    problems = [f"{name}: use snake_case" for name in names if not re.fullmatch(SNAKE_CASE, name)]
     return sorted(problems + _constraint_problems(table))
 
 
@@ -80,35 +86,28 @@ def _constraint_problems(table: Table) -> list[str]:
             expected = _constraint_name(table, constraint)
             if name != expected:
                 problems.append(f"{name}: use {expected}")
-    return sorted(problems)
+    return problems
 
 
 def _constraint_name(table: Table, constraint: PrimaryKeyConstraint | UniqueConstraint | ForeignKeyConstraint) -> str:
     if isinstance(constraint, PrimaryKeyConstraint):
         return f"{table.name}_pkey"
     suffix = "key" if isinstance(constraint, UniqueConstraint) else "fkey"
-    return f"{table.name}_{'_'.join(constraint.columns.keys())}_{suffix}"
+    return f"{table.name}_{'_'.join(c.name for c in constraint.columns)}_{suffix}"
 
 
 def _index_problems(table: Table) -> list[str]:
     problems = []
     definitions = set()
     for index in sorted(table.indexes, key=lambda i: str(i.name)):
-        expected = f"{table.name}_{'_'.join(index.columns.keys())}_idx"
-        # Filters and expressions may need a distinct descriptive name.
-        if index.name != expected and not _special_index_name(index, table.name):
-            problems.append(f"{index.name}: use {expected}")
+        if not re.fullmatch(rf"{re.escape(table.name)}_{SNAKE_CASE}_idx", str(index.name)):
+            problems.append(f"{index.name}: use {table.name}_<description>_idx")
         definition = str(CreateIndex(index).compile(dialect=dialect())).partition(" ON ")[2]
         signature = (index.unique, definition)
         if signature in definitions:
             problems.append(f"{index.name}: duplicate index")
         definitions.add(signature)
     return problems
-
-
-def _special_index_name(index: Index, table: str) -> bool:
-    special = bool(index.dialect_kwargs) or any(not isinstance(expr, Column) for expr in index.expressions)
-    return special and bool(re.fullmatch(rf"{re.escape(table)}_[a-z][a-z0-9_]*_idx", str(index.name)))
 
 
 def _generator(default: object) -> object:
@@ -150,10 +149,17 @@ def _timestamp_problems(column: Column) -> list[str]:
     return problems
 
 
-def _column_problems(column: Column) -> list[str]:
-    problems = _timestamp_problems(column)
-    if isinstance(column.type, Enum):
-        problems.append(f"{column.name}: Enum; use String and a CheckConstraint")
+def _column_problems(table: Table) -> list[str]:
+    problems = []
+    checks = {c.name for c in table.constraints if isinstance(c, CheckConstraint)}
+    for column in table.columns:
+        if column.name == "status" and (
+            not isinstance(column.type, String) or f"{table.name}_status_check" not in checks
+        ):
+            problems.append("status: use String and a named status check")
+        if isinstance(column.type, Enum):
+            problems.append(f"{column.name}: Enum; use String and a CheckConstraint")
+        problems.extend(_timestamp_problems(column))
     return problems
 
 
@@ -162,15 +168,7 @@ def _table_problems(table: Table) -> list[str]:
     key = list(table.primary_key.columns)
     if len(key) == 1 and not key[0].foreign_keys:
         problems.extend(_key_problems(table, key[0]))
-    checks = {c.name for c in table.constraints if isinstance(c, CheckConstraint)}
-    if "status" in table.c and (
-        not isinstance(table.c.status.type, String) or f"{table.name}_status_check" not in checks
-    ):
-        problems.append("status: use String and a named status check")
-    problems.extend(_foreign_key_problems(table))
-    for column in table.columns:
-        problems.extend(_column_problems(column))
-    return problems
+    return problems + _foreign_key_problems(table) + _column_problems(table)
 
 
 def test_finds_each_convention_problem():
@@ -202,7 +200,7 @@ def test_generators_cannot_hide_a_wrong_key_type_or_missing_checks():
         "records",
         MetaData(),
         Column("id", String, primary_key=True, default=uuid.uuid7, server_default=text("uuidv7()")),
-        Column("status", String),
+        Column("status", String, key="state"),
         Column("updated_at", DateTime(timezone=True)),
         schema="public",
     )
@@ -238,8 +236,8 @@ def test_names_and_duplicate_indexes():
     table = Table(
         "BadName",
         MetaData(naming_convention=NAMING_CONVENTION),
-        Column("ExternalId", Integer),
-        UniqueConstraint("ExternalId", name="oops"),
+        Column("ExternalId", Integer, key="external_id"),
+        UniqueConstraint("external_id", name="oops"),
         schema="public",
     )
     assert _naming_problems(table) == [
@@ -247,9 +245,9 @@ def test_names_and_duplicate_indexes():
         "ExternalId: use snake_case",
         "oops: use BadName_ExternalId_key",
     ]
-    Index("wrong", table.c.ExternalId)
-    Index(None, table.c.ExternalId)
-    assert _index_problems(table) == ["wrong: use BadName_ExternalId_idx", "wrong: duplicate index"]
+    Index("wrong", table.c.external_id)
+    Index("BadName_lookup_idx", table.c.external_id)
+    assert _index_problems(table) == ["wrong: use BadName_<description>_idx", "wrong: duplicate index"]
 
 
 def test_composite_foreign_key_needs_one_covering_index():
@@ -266,17 +264,17 @@ def test_composite_foreign_key_needs_one_covering_index():
         "children",
         metadata,
         Column("tenant_id", UUID),
-        Column("parent_id", UUID),
+        Column("parent_id", UUID, key="parent"),
         ForeignKeyConstraint(
-            ["tenant_id", "parent_id"], ["public.parents.tenant_id", "public.parents.id"], ondelete="RESTRICT"
+            ["tenant_id", "parent"], ["public.parents.tenant_id", "public.parents.id"], ondelete="RESTRICT"
         ),
         schema="public",
     )
     Index(None, child.c.tenant_id)
-    Index(None, child.c.parent_id)
-    Index("children_active_idx", child.c.tenant_id, child.c.parent_id, postgresql_where=text("false"))
+    Index(None, child.c.parent)
+    Index("children_active_idx", child.c.tenant_id, child.c.parent, postgresql_where=text("false"))
     assert _foreign_key_problems(child) == ["tenant_id, parent_id: foreign key without an index"]
-    Index(None, child.c.tenant_id, child.c.parent_id)
+    Index("children_by_parent_idx", child.c.tenant_id, child.c.parent)
     assert _naming_problems(child) + _index_problems(child) + _foreign_key_problems(child) == []
 
 

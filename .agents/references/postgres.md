@@ -7,7 +7,9 @@ writers, then contract after all old processes have stopped.
   rows. A volatile default such as uuidv7() can rewrite a large table.
 - Add a CHECK or FK with NOT VALID when a full scan would hold locks too long. Commit
   that step separately. Repair legacy rows in small resumable batches, then VALIDATE
-  CONSTRAINT. For SET NOT NULL a validated non-null check can avoid another scan.
+  CONSTRAINT. For a staged CHECK, set `postgresql_not_valid=True` in the migration and
+  the model. Remove the model flag when the next migration validates the constraint.
+  For SET NOT NULL a validated non-null check can avoid another scan.
 - Keep renames, narrowing, drops and destructive downgrades separate from expansion.
   Document data loss and the recovery plan. Test against the previous revision with
   representative old rows. Include invalid rows and specify how deployment handles them.

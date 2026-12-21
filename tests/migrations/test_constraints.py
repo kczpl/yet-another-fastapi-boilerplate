@@ -1,8 +1,8 @@
 """Alembic compares CHECK names. Ask the same PostgreSQL server to render both definitions."""
 
-from sqlalchemy import text
+from sqlalchemy import CheckConstraint, MetaData, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
-from sqlalchemy.schema import CreateTable
+from sqlalchemy.schema import AddConstraint, CreateTable
 
 import app.models  # noqa: F401  # Load the same model registry as Alembic.
 from app.core.db import Base
@@ -24,9 +24,20 @@ async def test_migrations_match_model_checks(engine: AsyncEngine):
     # The connection rolls back all comparison DDL on close. Application tables come from Alembic.
     async with engine.connect() as conn:
         await conn.execute(text("CREATE SCHEMA model_checks"))
-        await conn.execution_options(schema_translate_map={"public": "model_checks"})
-        for table in Base.metadata.tables.values():
+        metadata = MetaData()
+        for model in Base.metadata.tables.values():
+            # AddConstraint changes its table. Use a copy and add staged checks after CREATE TABLE.
+            table = model.to_metadata(metadata, schema="model_checks")
+            staged = [
+                AddConstraint(c)
+                for c in table.constraints
+                if isinstance(c, CheckConstraint) and c.dialect_kwargs.get("postgresql_not_valid")
+            ]
             await conn.execute(CreateTable(table, include_foreign_key_constraints=[]))
+            for statement in staged:
+                await conn.execute(statement)
             actual = await _checks(conn, "public", table.name)
             expected = await _checks(conn, "model_checks", table.name)
-            assert actual == expected, f"{table.name}: migrate the CHECK expression and test invalid writes"
+            assert actual == expected, (
+                f"{table.name}: match the CHECK expression and validation state, then test invalid writes"
+            )

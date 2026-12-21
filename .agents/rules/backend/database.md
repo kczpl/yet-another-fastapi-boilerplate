@@ -41,7 +41,8 @@ the UUID check, constraint names, duplicate index definitions and FK coverage.
   values in the model. Test invalid writes against the migrated database.
 - Explicit public schema. Naming conventions produce `{table}_pkey`, `{table}_{column}_key`,
   `{table}_{column}_fkey`, `{table}_{constraint}_check`, `{table}_{column}_idx`.
-  Composite indexes/constraints include all participating column names, joined with underscores.
+  SQLAlchemy uses the database column names in order, even when Python uses aliases.
+  Prefer generated index names. For a clearer name, use `{table}_{description}_idx` in snake_case.
 - Match server defaults, constraints and indexes between models and migrations so `alembic check`
   stays clean. Declare indexes used by real queries in metadata too; don't hide them from autogenerate.
 - Index real queries. Use selectivity and the query plan to choose partial indexes.
