@@ -13,7 +13,8 @@ def _route(name: str, *_: object, **__: object) -> str | None:
     return _queues.get(name)
 
 
-celery.conf.task_routes = (_route,)
+# Use update(). An assignment does not replace the routes that an earlier publish cached.
+celery.conf.update(task_routes=(_route,))
 
 
 def celery_task(
