@@ -5,6 +5,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.contextvars import merge_contextvars
+from structlog.testing import capture_logs
 
 from app.core.responses import ErrorResponse, ValidationResponse
 from app.main import api
@@ -186,6 +188,20 @@ async def test_openapi_documents_real_error_envelopes(client: AsyncClient):
         assert model.model_validate(response.json()).model_dump() == response.json()
         schema = errors[str(status)]["content"]["application/json"]["schema"]
         assert schema == {"$ref": f"#/components/schemas/{model.__name__}"}
+
+
+@pytest.mark.parametrize(("path", "budget"), [("/api/v1/items", 2), ("/api/v1/items/cursor", 1)])
+async def test_list_query_budget_is_independent_of_page_size(client: AsyncClient, path: str, budget: int):
+    stamp = utc_now()
+    ids = [(await ItemFactory.create(created_at=stamp)).id for _ in range(51)]
+    expected = sorted(map(str, ids), reverse=True)
+
+    for size in (1, 10, 50):
+        with capture_logs(processors=[merge_contextvars]) as logs:
+            response = await client.get(path, params={"page_size": size})
+        assert response.status_code == 200
+        assert [row["id"] for row in response.json()["data"]["items"]] == expected[:size]
+        assert [entry["db_queries"] for entry in logs if entry["event"] == "http_request"] == [budget]
 
 
 async def test_cursor_order_and_end_with_equal_timestamps(client: AsyncClient):

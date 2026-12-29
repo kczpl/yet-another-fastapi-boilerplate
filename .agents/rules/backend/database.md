@@ -68,6 +68,12 @@ Numbered pages keep totals with a separate count. Cursor pages fetch one extra r
 at READ COMMITTED may observe concurrent writes; choose stronger snapshot semantics only when
 product requirements demand them.
 
+For list reads, assert the rows and `db_queries` on small and large pages. Batch related
+reads. Keep counts and cursor reads separate in the query budget. For costly SELECTs, run
+`EXPLAIN (ANALYZE, BUFFERS)` on representative test data. It executes the statement.
+Compare rows, loops and buffers [before and after](../../references/performance.md).
+Match index columns to the filters and sort order.
+
 Prefer one conditional UPDATE with RETURNING for counters, claims and state changes.
 Use the [transaction guide](../../references/transactions.md) for locking, retries,
 idempotency, external effects and the review checklist. Lock rows in a consistent order.
