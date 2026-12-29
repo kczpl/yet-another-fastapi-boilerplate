@@ -19,6 +19,7 @@ Keep each domain in `app/features/<domain>/` and its tests in `tests/features/<d
 Routes handle HTTP, services own business rules and repositories handle storage when needed.
 [AGENTS.md](AGENTS.md) maps the rules. `just gates` checks imports, route access and logging.
 `just ci` runs all checks, including Ruff, ty, cognitive complexity and pytest.
+Use [`just bench`](.agents/references/performance.md) to compare startup, the liveness probe and a JSON request.
 
 ## Quickstart
 
