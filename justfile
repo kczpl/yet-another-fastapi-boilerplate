@@ -6,6 +6,10 @@ default:
 import 'branch.just'
 import? 'maintenance/recipes.just'
 
+# Measure startup and local ASGI requests without dev packages or extras.
+bench:
+  uv run --locked --isolated --no-dev python -m scripts.benchmark
+
 # Format + lint, fixing what can be fixed
 ruff:
   uv run --no-sync ruff format

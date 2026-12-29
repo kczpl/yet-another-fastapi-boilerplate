@@ -7,10 +7,7 @@ Keep storage, dependencies and migrations on their branch. Run `uv lock` after d
   to check its commit. Branches may add files. Include new shared directories in the check.
 - `just templates` checks ancestry and shared files, then runs setup and CI on six fresh exports.
   Fetch all branches first. Local branches take precedence over origin. Full requires Docker.
-- `just bench` measures one isolated runtime install without development packages or extras.
-  Startup ends at the first successful `/up`. After 100 warmup calls, it measures 2,000 serial
-  ASGI calls, peak process RSS and installed packages. Repeat on the same host. This excludes
-  sockets, database queries and model work. See [performance](performance.md).
+- Run [`just bench`](performance.md) on each branch. The command also works in fresh exports.
 
 ## Run the example for the current branch
 

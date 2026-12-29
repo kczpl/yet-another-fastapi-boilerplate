@@ -16,7 +16,7 @@ shared() {
     .agents/references ':(exclude).agents/references/local-development.md' \
     app/{__init__.py,api,core,features,utils} ':(exclude)app/core/errors.py' ':(exclude)app/core/dependencies.py' \
     app/integrations ':(exclude)app/integrations/sentry/client.py' \
-    scripts/metrics.py tests ':(exclude)tests/conftest.py' ':(exclude)tests/scripts/test_dev_setup.py'
+    scripts/{benchmark,metrics}.py tests ':(exclude)tests/conftest.py' ':(exclude)tests/scripts/test_dev_setup.py'
 }
 
 if [[ $1 == core ]]; then
