@@ -19,6 +19,11 @@ It measures execution and fetch time. Direct execution in repositories fails the
 Use STRICT tables, named checks, UUIDv7 keys, UTC timestamps and explicit foreign key
 actions. Index real query patterns and child keys. Test invalid writes on a migrated file.
 
+For list reads, assert the rows and `db_queries` on small and large pages. Fetch columns
+together instead of looking up each row. Check `EXPLAIN QUERY PLAN` on a representative
+test file before adding an index. Match the filters and sort order. Compare the same
+inputs [before and after](../../references/performance.md).
+
 See [operations](../../references/sqlite.md) for revisions, backup and recovery.
 
 ## Schema and writes

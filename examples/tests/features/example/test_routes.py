@@ -6,6 +6,7 @@ from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 
 from app.core.storage import transaction
+from app.features.example import repository
 
 
 async def test_real_file_survives_the_write_request(client: AsyncClient):
@@ -20,6 +21,29 @@ async def test_real_file_survives_the_write_request(client: AsyncClient):
     assert found.json()["data"] == title
     assert [entry["db_queries"] for entry in logs] == [1, 1]
     assert title not in str(logs)
+
+
+async def test_list_reads_one_query_at_each_page_size(client: AsyncClient):
+    tasks = [(uuid7(), f"Task {index}") for index in range(51)]
+    with transaction() as db:
+        for key, title in tasks:
+            repository.insert(db, key, title)
+
+    expected = [title for _, title in sorted(tasks, reverse=True)]
+    for limit in (1, 10, 50):
+        with capture_logs(processors=[merge_contextvars]) as logs:
+            response = await client.get("/api/v1/tasks", params={"limit": limit})
+        assert response.status_code == 200
+        assert response.json()["data"] == expected[:limit]
+        assert [entry["db_queries"] for entry in logs if entry["event"] == "http_request"] == [1]
+
+
+@pytest.mark.parametrize("limit", [0, 101])
+async def test_invalid_list_limit_runs_no_sql(client: AsyncClient, limit: int):
+    with capture_logs() as logs:
+        response = await client.get("/api/v1/tasks", params={"limit": limit})
+    assert response.status_code == 422
+    assert logs[0]["db_queries"] == 0
 
 
 async def test_missing_task(client: AsyncClient):

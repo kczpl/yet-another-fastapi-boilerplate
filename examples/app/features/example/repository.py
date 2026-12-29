@@ -11,3 +11,8 @@ def insert(db: Connection, key: UUID, title: str) -> None:
 def find(db: Connection, key: UUID) -> str | None:
     rows = query(db, "SELECT title FROM tasks WHERE id = ?", (str(key),))
     return rows[0][0] if rows else None
+
+
+def list_titles(db: Connection, limit: int) -> list[str]:
+    rows = query(db, "SELECT title FROM tasks ORDER BY id DESC LIMIT ?", (limit,))
+    return [title for (title,) in rows]
