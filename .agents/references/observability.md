@@ -1,5 +1,9 @@
 # Diagnose a request
 
+Filter by `app`, `env` and `version` before comparing releases. Set `VERSION` to the same
+immutable identifier on every process in a deployment. The package default is `0.0.1`.
+An unset `ENVIRONMENT` selects production. Local setup explicitly selects development.
+
 1. Reproduce once. Give the request a unique, opaque `X-Request-ID`. Keep the returned ID.
 2. Run `just trace <id>`. Use the matched route, status, error key, exception type and duration.
    A caller may reuse an ID. Check timestamps before you join events.

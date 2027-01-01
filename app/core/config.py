@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Config(BaseSettings):
     VERSION: str = "0.0.1"
-    ENVIRONMENT: Literal["development", "local", "staging", "production"] = "development"
+    ENVIRONMENT: Literal["development", "local", "staging", "production"] = "production"
     LOG_LEVEL: str = "INFO"
 
     # SENTRY_DSN: str | None = None
