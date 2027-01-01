@@ -44,6 +44,10 @@ for branch in main sqlite full; do
       for path in maintenance examples .agents/references/{new-project,template-maintenance}.md; do
         if [[ -e $path ]]; then echo "Unexpected export: $path"; exit 1; fi
       done
+      sed '/^  # Template branches only/,$d' .github/dependabot.yml > .github/project.yml
+      mv .github/project.yml .github/dependabot.yml
+      if grep -q target-branch .github/dependabot.yml; then exit 1; fi
+      grep -q 'package-ecosystem: uv' .github/dependabot.yml
       just setup
       if [[ $branch == full ]]; then trap 'just down -v' EXIT; fi
       just ci

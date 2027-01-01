@@ -71,3 +71,10 @@ def test_error_logs_show_the_cause_and_the_members_of_a_group():
         "in wrap",
         "in read",
     ]
+
+
+def test_release_fields_in_application_and_library_logs(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.setenv("VERSION", "rev-123")
+    events = _run(LOG_ERRORS)
+    assert [(e["app"], e["env"], e["version"]) for e in events] == [("api", "staging", "rev-123")] * 2

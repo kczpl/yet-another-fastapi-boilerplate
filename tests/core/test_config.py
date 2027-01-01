@@ -25,3 +25,13 @@ def test_blocked_ips_accept_addresses_and_networks():
 def test_negative_rate_limit_is_rejected():
     with pytest.raises(ValidationError, match="RATE_LIMIT_PER_MINUTE"):
         ApiConfig.model_validate({"RATE_LIMIT_PER_MINUTE": -1})
+
+
+def test_unconfigured_process_defaults_to_production(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("SHOW_DOCS", raising=False)
+    config = ApiConfig(_env_file=None)
+    assert config.is_production
+    assert config.SHOW_DOCS is False
+    assert ApiConfig(_env_file=None, ENVIRONMENT="development").SHOW_DOCS is True
+    assert ApiConfig(_env_file=None, SHOW_DOCS=True).SHOW_DOCS is True

@@ -9,6 +9,10 @@ Keep storage, dependencies and migrations on their branch. Run `uv lock` after d
   Fetch all branches first. Local branches take precedence over origin. Full requires Docker.
 - Run [`just bench`](performance.md) on each branch. The command also works in fresh exports.
 
+Dependabot reads the configuration on main. Keep the extra `uv` group for `full`
+at the end. The standalone export instructions remove the template targets.
+After a dependency update, check each branch with `uv lock --check`.
+
 ## Run the example for the current branch
 
 Examples use the same paths as the application. Apply them only to a new disposable export.
