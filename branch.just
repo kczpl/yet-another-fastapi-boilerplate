@@ -34,6 +34,12 @@ metrics $lines="1000":
 worker-metrics $lines="1000":
   @just _events workers "$lines"
 
+# Check the latest successful heartbeat on both queues. Exit 1 for stale or missing events.
+worker-health:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  docker compose --profile workers logs --no-log-prefix --no-color --since=30m workers | uv run --no-sync python -m scripts.heartbeat
+
 # Show a request or task across the API, workers and beat.
 trace $identifier $lines="1000":
   @just _events trace "$lines" "$identifier"
@@ -78,6 +84,10 @@ test *flags="":
 # Apply migrations
 migrate:
   uv run --no-sync alembic -c alembic/alembic.ini upgrade head
+
+# Block rollout if the target database is behind the image.
+check-migrations:
+  uv run --no-sync alembic -c alembic/alembic.ini current --check-heads
 
 # Autogenerate a migration: just makemigration "create items table"
 makemigration message:

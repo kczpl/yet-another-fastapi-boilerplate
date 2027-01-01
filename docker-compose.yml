@@ -31,7 +31,12 @@ services:
 
   migrate:
     <<: *app
-    command: /app/.venv/bin/alembic -c alembic/alembic.ini upgrade head
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        /app/.venv/bin/alembic -c alembic/alembic.ini upgrade head
+        /app/.venv/bin/alembic -c alembic/alembic.ini current --check-heads
     depends_on:
       postgres:
         condition: service_healthy

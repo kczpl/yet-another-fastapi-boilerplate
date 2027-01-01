@@ -13,8 +13,16 @@ optional extra at build time. An API that queues tasks needs `workers` too: the 
 helpers import Celery. An API without that extra stops at startup with `ModuleNotFoundError`.
 
 The image does not migrate on startup. Compose runs one migration job before the API and the
-workers. In another deployment, run `alembic -c alembic/alembic.ini upgrade head` once before
-you start the replicas. Read [rolling migrations](../.agents/references/postgres.md) before a
+workers. In other deployments, run both commands once with the release image and
+the target database. Stop the rollout if either exits nonzero.
+
+```sh
+alembic -c alembic/alembic.ini upgrade head &&
+  alembic -c alembic/alembic.ini current --check-heads
+```
+
+Locally use `just migrate && just check-migrations`. The readiness probe only tests connectivity.
+Read [rolling migrations](../.agents/references/postgres.md) before a
 migration that removes or renames.
 
 ## Probes

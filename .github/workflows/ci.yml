@@ -71,9 +71,11 @@ jobs:
       - name: Migration round trip and model drift
         run: |
           uv run --no-sync alembic -c alembic/alembic.ini upgrade head
+          uv run --no-sync alembic -c alembic/alembic.ini current --check-heads
           uv run --no-sync alembic -c alembic/alembic.ini check
           uv run --no-sync alembic -c alembic/alembic.ini downgrade base
           uv run --no-sync alembic -c alembic/alembic.ini upgrade head
+          uv run --no-sync alembic -c alembic/alembic.ini current --check-heads
       - name: Tests
         run: uv run --no-sync pytest
       - name: Worker task discovery

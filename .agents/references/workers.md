@@ -24,6 +24,13 @@ commit stays. Retry only with an idempotent operation or an explicit recovery me
 
 The local worker consumes `default,heavy`. If latency matters, configure separate deployments
 with `WORKER_QUEUES=default` and `WORKER_QUEUES=heavy`. Keep one beat scheduler.
+Run `just worker-health` from outside the workers. It reads 30 minutes of Compose JSON logs,
+checks the latest completed heartbeat on both queues and exits 1 on missing or stale data.
+The default allows two five-minute cycles plus one minute. Allow startup time for the first
+heartbeat. For distributed deployments, feed a bounded window of all worker logs from one
+environment to `python -m scripts.heartbeat --max-age 660` in the project checkout.
+A missing event can mean a logging, Beat, broker or worker outage. Check all four.
+
 Use `just worker-metrics` to compare execution and queue wait by task and queue.
 
 ## Redis persistence
