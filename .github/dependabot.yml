@@ -21,3 +21,15 @@ updates:
     groups:
       python:
         patterns: ["*"]
+
+  # Template branches only. Remove this section on export.
+  - package-ecosystem: uv
+    directory: /
+    target-branch: full
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python-full:
+        patterns: ["*"]
