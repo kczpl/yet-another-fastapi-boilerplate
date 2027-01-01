@@ -6,8 +6,8 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     # core
-    "fastapi>=0.168.0",
-    "uvicorn>=0.56.0",
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     # observability
@@ -21,8 +21,8 @@ dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
-    "ruff>=0.17.7",
-    "ty>=1.4.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 
 [tool.ruff]
