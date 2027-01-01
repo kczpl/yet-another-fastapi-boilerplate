@@ -37,13 +37,15 @@ def setup_logging(log_level: str | None = None, colors: bool | None = None, app:
     if colors is None:
         colors = settings.is_development and sys.stderr.isatty()
 
-    def _add_app(_logger, _name, event_dict):
+    def _add_release(_logger, _name, event_dict):
         event_dict.setdefault("app", app)
+        event_dict["env"] = settings.ENVIRONMENT
+        event_dict["version"] = settings.VERSION
         return event_dict
 
     shared_processors = [
         structlog.contextvars.merge_contextvars,
-        _add_app,
+        _add_release,
         structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
         structlog.stdlib.PositionalArgumentsFormatter(),

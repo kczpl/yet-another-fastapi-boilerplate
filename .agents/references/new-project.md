@@ -9,6 +9,9 @@ git clone --branch main --single-branch https://github.com/kczpl/yet-another-fas
 mkdir orders
 git -C template archive HEAD | tar -x -C orders
 cd orders
+# Keep the default branch updates for the standalone project.
+sed '/^  # Template branches only/,$d' .github/dependabot.yml > .github/project.yml
+mv .github/project.yml .github/dependabot.yml
 git init -b main
 just setup
 ```

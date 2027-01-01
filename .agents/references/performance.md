@@ -8,6 +8,14 @@ Local ASGI throughput excludes sockets and real clients. Recheck a real workload
 For request data use [observability](observability.md). For model timings see [inference](ai-inference.md).
 Set thresholds from repeatable measurements on the target hardware.
 
+## Deep pages in the PostgreSQL example
+
+After installing the `full` examples, run `just test -s tests/features/items/bench_pagination.py`.
+It compares the same 25 IDs after 9,000 rows, with 5 warmup and 50 measured pairs in
+alternating order. The cursor comes from a preceding page. The numbered page also returns
+a total. Use cursors for scrolling large lists and numbered pages for random access.
+Query counts and IDs are assertions. Timings are local observations.
+
 ## Compare two revisions
 
 Run `just bench` on each revision. The isolated install uses the lock without extras or
